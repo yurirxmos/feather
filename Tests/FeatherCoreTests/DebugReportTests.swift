@@ -66,7 +66,7 @@ final class DebugReportTests: XCTestCase {
     }
 
     func testFocusedTextEqualToTheSelectionIsNotSentTwice() {
-        let all = fields(ScreenContext(selectedText: "Same", focusedText: "Same"))
+        let all = fields(ScreenContext(focusedText: "Same", selectedText: "Same"))
         XCTAssertEqual(field(all, .selectedText).state, .included)
         XCTAssertEqual(field(all, .focusedText).state, .empty)
     }
