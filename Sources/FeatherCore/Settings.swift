@@ -25,6 +25,9 @@ public enum SettingsKey {
     public static let plusEnabled = "plusEnabled"
     /// Lets Feather Plus generate replies before that stage launches. Not shown in Settings.
     public static let plusProviderEnabled = "plusProviderEnabled"
+    /// Whether the prompt panel shows its Debug section. Only an admin's account can turn it on,
+    /// in Settings > Account; the server checks the admin again on every request.
+    public static let debugEnabled = "debugEnabled"
 }
 
 public enum HotkeyPreset: String, CaseIterable, Identifiable, Sendable {
@@ -45,6 +48,8 @@ public struct Settings: Equatable, Sendable {
     public var customInstructions: String
     public var replyStyle: ReplyStyle
     public var plusBaseURL: String
+    /// Whether the panel shows its Debug section. Only an admin's account can turn it on.
+    public var debugEnabled: Bool
 
     public init(
         connection: ConnectionKind,
@@ -53,7 +58,8 @@ public struct Settings: Equatable, Sendable {
         includeScreenshot: Bool,
         customInstructions: String = "",
         replyStyle: ReplyStyle = .standard,
-        plusBaseURL: String = FeatherPlus.defaultBaseURL
+        plusBaseURL: String = FeatherPlus.defaultBaseURL,
+        debugEnabled: Bool = false
     ) {
         self.connection = connection
         self.model = model
@@ -62,6 +68,7 @@ public struct Settings: Equatable, Sendable {
         self.customInstructions = customInstructions
         self.replyStyle = replyStyle
         self.plusBaseURL = plusBaseURL
+        self.debugEnabled = debugEnabled
     }
 
     public static func current(_ defaults: UserDefaults = .standard) -> Settings {
@@ -85,7 +92,8 @@ public struct Settings: Equatable, Sendable {
                 length: defaults.string(forKey: SettingsKey.replyLength).flatMap(ReplyLength.init(rawValue:)) ?? .matchRequest,
                 language: defaults.string(forKey: SettingsKey.replyLanguage).flatMap(ReplyLanguage.init(rawValue:)) ?? .conversation
             ),
-            plusBaseURL: FeatherPlus.baseURL(defaults)
+            plusBaseURL: FeatherPlus.baseURL(defaults),
+            debugEnabled: defaults.bool(forKey: SettingsKey.debugEnabled)
         )
     }
 

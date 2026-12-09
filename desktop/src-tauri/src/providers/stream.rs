@@ -42,24 +42,37 @@ pub async fn preconnect(provider: &Provider) {
 
 /// Streams text deltas to `on_text`. Dropping the future cancels the HTTP request. Fails with
 /// `LlmError::TimedOut` once the deadline passes; text delivered before that stays delivered, so
-/// the caller can keep a partial response.
-pub async fn generate(provider: &Provider, request: GenerationRequest, on_text: impl FnMut(&str)) -> Result<(), LlmError> {
-    match tokio::time::timeout(RESPONSE_DEADLINE, run(provider, request, on_text)).await {
+/// the caller can keep a partial response. `on_response` sees every response before its body,
+/// including a rejected one, for the admin debug headers.
+pub async fn generate(
+    provider: &Provider,
+    request: GenerationRequest,
+    on_response: impl FnMut(&reqwest::header::HeaderMap),
+    on_text: impl FnMut(&str),
+) -> Result<(), LlmError> {
+    match tokio::time::timeout(RESPONSE_DEADLINE, run(provider, request, on_response, on_text)).await {
         Ok(result) => result,
         Err(_) => Err(LlmError::TimedOut),
     }
 }
 
-async fn run(provider: &Provider, mut request: GenerationRequest, mut on_text: impl FnMut(&str)) -> Result<(), LlmError> {
+async fn run(
+    provider: &Provider,
+    mut request: GenerationRequest,
+    mut on_response: impl FnMut(&reqwest::header::HeaderMap),
+    mut on_text: impl FnMut(&str),
+) -> Result<(), LlmError> {
     if !provider.controls_reasoning() || rejects_minimal(&request.model) {
         request.reasoning = Reasoning::ProviderDefault;
     }
     let mut response = open(provider, &request).await?;
+    on_response(response.headers());
     // Some models reject the reasoning control. Ask again with the model's default and remember
     // it, so later requests skip the failed attempt.
     if response.status().as_u16() == 400 && request.reasoning == Reasoning::Minimal {
         request.reasoning = Reasoning::ProviderDefault;
         response = open(provider, &request).await?;
+        on_response(response.headers());
         if response.status().is_success() {
             if let Ok(mut models) = MINIMAL_REJECTED.lock() {
                 models.insert(request.model.clone());

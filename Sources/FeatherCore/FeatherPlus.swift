@@ -197,17 +197,20 @@ public struct PlusAccount: Decodable, Equatable, Sendable {
     public var usage: [Usage]
     /// When the monthly allowance resets, also within a yearly plan.
     public var periodEnd: Date?
+    /// Whether the address is in the server's `ADMIN_EMAILS`. Only admins can turn on debug mode.
+    public var admin: Bool
 
     enum CodingKeys: String, CodingKey {
-        case email, plan, usage
+        case email, plan, usage, admin
         case periodEnd = "period_end"
     }
 
-    public init(email: String, plan: Plan?, usage: [Usage], periodEnd: Date?) {
+    public init(email: String, plan: Plan?, usage: [Usage], periodEnd: Date?, admin: Bool = false) {
         self.email = email
         self.plan = plan
         self.usage = usage
         self.periodEnd = periodEnd
+        self.admin = admin
     }
 
     public init(from decoder: Decoder) throws {
@@ -217,6 +220,8 @@ public struct PlusAccount: Decodable, Equatable, Sendable {
         plan = (try? container.decodeIfPresent(String.self, forKey: .plan)).flatMap { $0.flatMap(Plan.init(rawValue:)) }
         usage = (try container.decodeIfPresent([LossyUsage].self, forKey: .usage) ?? []).compactMap(\.value).prefix(1).map { $0 }
         periodEnd = try container.decodeIfPresent(Date.self, forKey: .periodEnd)
+        // A server that predates debug mode sends no `admin`, which means no.
+        admin = (try? container.decode(Bool.self, forKey: .admin)) ?? false
     }
 
     /// Skips malformed usage rows instead of failing the whole account.

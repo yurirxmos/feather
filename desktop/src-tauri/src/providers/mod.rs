@@ -70,6 +70,11 @@ impl Provider {
                 (endpoint(CLAUDE_BASE_URL, "/messages")?, api_key, claude_body(request))
             }
             Provider::FeatherPlus { token, base_url } => {
+                // The proxy decides whether this account may debug, and answers with metadata
+                // headers instead of content. Other providers have no debug headers to read.
+                if let Some(debug) = request.debug {
+                    headers.push(("X-Feather-Debug", debug.header_value().to_owned()));
+                }
                 (endpoint(base_url, "/v1/chat/completions")?, token, chat_completions_body(request))
             }
         };
@@ -237,6 +242,7 @@ mod tests {
             max_tokens: 100,
             session_id: "session".into(),
             reasoning: Reasoning::Minimal,
+            debug: None,
         }
     }
 
@@ -317,6 +323,20 @@ mod tests {
         let provider = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com/".into() };
         assert_eq!(provider.http_request(&request(None)).unwrap().url.as_str(), "https://api.example.com/v1/chat/completions");
         assert!(!provider.controls_reasoning());
+    }
+
+    #[test]
+    fn feather_plus_asks_for_debug_metadata_only_when_enabled() {
+        let provider = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com".into() };
+        assert!(!provider.http_request(&request(None)).unwrap().headers.iter().any(|(name, _)| *name == "X-Feather-Debug"));
+
+        let mut metadata = request(None);
+        metadata.debug = Some(crate::core::prompt::DebugMode::Metadata);
+        assert!(provider.http_request(&metadata).unwrap().headers.contains(&("X-Feather-Debug", "1".into())));
+
+        let mut describe = request(None);
+        describe.debug = Some(crate::core::prompt::DebugMode::Describe);
+        assert!(provider.http_request(&describe).unwrap().headers.contains(&("X-Feather-Debug", "describe".into())));
     }
 
     #[test]

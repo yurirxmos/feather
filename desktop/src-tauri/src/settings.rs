@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::core::plus;
 use crate::core::reply_settings::ReplySettings;
 use crate::core::reply_style::{Language, Length, ReplyStyle, Tone};
+use crate::core::skills::{self, Skill};
 use crate::providers::default_model_for;
 
 pub mod key {
@@ -22,6 +23,9 @@ pub mod key {
     pub const REPLY_TONE: &str = "replyTone";
     pub const REPLY_LENGTH: &str = "replyLength";
     pub const REPLY_LANGUAGE: &str = "replyLanguage";
+    /// The skills in Settings > Skills, as a list of `Skill`. Written with the default skill on the
+    /// first run; `set` does not change it, `set_skills` does.
+    pub const SKILLS: &str = "skills";
     /// Whether a change to Settings > Replies made while signed in hasn't reached the account yet,
     /// so it is saved instead of being replaced by the account's. Not shown in Settings.
     pub const REPLY_SETTINGS_CHANGE_PENDING: &str = "replySettingsChangePending";
@@ -37,6 +41,9 @@ pub mod key {
     pub const PLUS_ENABLED: &str = "plusEnabled";
     /// Lets Feather Plus generate replies before that stage launches. Not shown in Settings.
     pub const PLUS_PROVIDER_ENABLED: &str = "plusProviderEnabled";
+    /// Whether the prompt panel shows its Debug section. Only an admin's account can turn it on,
+    /// in Settings > General; the server checks the admin again on every request.
+    pub const DEBUG_ENABLED: &str = "debugEnabled";
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -128,6 +135,7 @@ pub struct Settings {
     pub reply_tone: Tone,
     pub reply_length: Length,
     pub reply_language: Language,
+    pub skills: Vec<Skill>,
     pub plus_base_url: String,
     /// Whether Settings shows the Feather Plus pane.
     pub plus_enabled: bool,
@@ -135,6 +143,8 @@ pub struct Settings {
     pub plus_provider_enabled: bool,
     /// The stored welcome guide state, `None` until the guide is finished or dismissed.
     pub onboarding_completed: Option<bool>,
+    /// Whether the panel shows its Debug section. Only an admin's account can turn it on.
+    pub debug_enabled: bool,
 }
 
 impl Settings {
@@ -176,12 +186,25 @@ impl Settings {
             reply_tone: choice(values, key::REPLY_TONE),
             reply_length: choice(values, key::REPLY_LENGTH),
             reply_language: choice(values, key::REPLY_LANGUAGE),
+            skills: stored_skills(values),
             plus_base_url: string(key::PLUS_BASE_URL).unwrap_or(plus::DEFAULT_BASE_URL).to_owned(),
             plus_enabled,
             plus_provider_enabled,
             onboarding_completed: flag(key::ONBOARDING_COMPLETED),
+            debug_enabled: flag(key::DEBUG_ENABLED).unwrap_or(false),
         }
     }
+}
+
+/// The stored skills, or the defaults when the list is absent or unreadable. The default skill is
+/// added back if a stored list lacks it.
+fn stored_skills(values: &Map<String, Value>) -> Vec<Skill> {
+    let mut stored: Vec<Skill> =
+        values.get(key::SKILLS).and_then(|value| serde_json::from_value(value.clone()).ok()).unwrap_or_else(skills::default_skills);
+    if !stored.iter().any(|skill| skill.id == skills::DEFAULT_SKILL_ID) {
+        stored.insert(0, skills::default_skill());
+    }
+    stored
 }
 
 impl Settings {
@@ -213,7 +236,11 @@ impl SettingsStore {
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Map<String, Value>>(&bytes).ok())
             .unwrap_or_default();
-        Self { path, values: Mutex::new(values) }
+        let store = Self { path, values: Mutex::new(values) };
+        if !store.values.lock().expect("settings lock").contains_key(key::SKILLS) {
+            let _ = store.set_skills(skills::default_skills());
+        }
+        store
     }
 
     pub fn current(&self) -> Settings {
@@ -248,10 +275,19 @@ impl SettingsStore {
                 serde_json::from_value::<Language>(value.clone()).map_err(|_| "Unknown language.".to_owned())?;
             }
             key::MODEL | key::CUSTOM_INSTRUCTIONS if value.is_string() => {}
-            key::INCLUDE_SCREENSHOT | key::ONBOARDING_COMPLETED | key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED if value.is_boolean() => {}
+            key::INCLUDE_SCREENSHOT | key::ONBOARDING_COMPLETED | key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED | key::DEBUG_ENABLED if value.is_boolean() => {}
             _ => return Err(format!("{name} cannot be changed here.")),
         }
         values.insert(name.to_owned(), value);
+        self.save(&values)?;
+        Ok(Settings::resolve(&values))
+    }
+
+    /// Replaces the skills list after checking it. The default skill has to stay in the list.
+    pub fn set_skills(&self, skills: Vec<Skill>) -> Result<Settings, String> {
+        skills::validate(&skills)?;
+        let mut values = self.values.lock().expect("settings lock");
+        values.insert(key::SKILLS.into(), serde_json::to_value(&skills).map_err(|error| error.to_string())?);
         self.save(&values)?;
         Ok(Settings::resolve(&values))
     }
@@ -401,6 +437,30 @@ mod tests {
         assert_eq!(reloaded.connection, Connection::OpenAi);
         assert_eq!(reloaded.model, "gpt-5.4-mini");
         assert!(!reloaded.include_screenshot);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn the_default_skill_is_on_from_the_first_read_and_saved() {
+        let path = std::env::temp_dir().join(format!("feather-settings-{}.json", crate::core::pkce::random_string(8)));
+        let store = SettingsStore::load(path.clone());
+        assert_eq!(store.current().skills, skills::default_skills());
+        assert!(store.current().skills[0].enabled);
+        assert!(SettingsStore::load(path.clone()).current().skills[0].enabled);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn skills_are_saved_and_the_default_cannot_be_removed() {
+        let path = std::env::temp_dir().join(format!("feather-settings-{}.json", crate::core::pkce::random_string(8)));
+        let store = SettingsStore::load(path.clone());
+        let mut list = skills::default_skills();
+        list[0].enabled = false;
+        list.push(Skill { id: "short".into(), name: "Short".into(), instructions: "Be brief.".into(), enabled: true });
+        store.set_skills(list.clone()).unwrap();
+        assert_eq!(SettingsStore::load(path.clone()).current().skills, list);
+        assert!(store.set_skills(vec![list[1].clone()]).is_err());
+        assert!(store.set(key::SKILLS, json!([])).is_err());
         let _ = std::fs::remove_file(path);
     }
 

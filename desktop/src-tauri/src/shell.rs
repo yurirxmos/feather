@@ -160,15 +160,38 @@ pub fn register_hotkey(app: &AppHandle) {
     let _ = app.emit("settings-changed", ());
 }
 
-/// Checks for an update and offers to install it. A background check stays silent unless it
-/// finds one; a check the user asked for also reports that Feather is up to date or failed.
+/// Checks for an update and installs it. A background check, which runs on every launch, installs
+/// the update and restarts without asking; a check the user asked for from the menu asks first,
+/// and also reports that Feather is up to date or that the check failed.
 pub fn check_for_updates(app: AppHandle, interactive: bool) {
+    // A development build carries the version in tauri.conf.json, not a release's, so the feed
+    // would always offer the current release as an update and installing it would replace the
+    // working copy. Only a build made for a release updates itself.
+    if cfg!(debug_assertions) {
+        if interactive {
+            app.dialog()
+                .message(t("A development build does not update itself."))
+                .title("Feather")
+                .show(|_| {});
+        }
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         let result = match app.updater() {
             Ok(updater) => updater.check().await,
             Err(error) => Err(error),
         };
         match result {
+            Ok(Some(update)) if !interactive => {
+                // The owner's rule: on launch the app updates itself without asking. A failed
+                // silent install leaves the running version in place, and the next launch retries.
+                tauri::async_runtime::spawn(async move {
+                    match update.download_and_install(|_, _| {}, || {}).await {
+                        Ok(()) => app.restart(),
+                        Err(error) => eprintln!("silent update failed: {error}"),
+                    }
+                });
+            }
             Ok(Some(update)) => {
                 let message = t("Feather {version} is available. Install it now? Feather restarts when it finishes.")
                     .replace("{version}", &update.version);

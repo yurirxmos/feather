@@ -10,6 +10,7 @@ struct PromptView: View {
     let retryResult: () -> Void
     let newConversation: () -> Void
     let cancelGeneration: () -> Void
+    let describeImage: () -> Void
     let openSettings: () -> Void
     let showRecent: () -> Void
     @FocusState private var isFieldFocused: Bool
@@ -17,6 +18,9 @@ struct PromptView: View {
     @State private var isTyping = false
     @State private var strokes = 0
     @State private var typingStopTask: Task<Void, Never>?
+    /// The Debug section starts collapsed and shows the system prompt only on request.
+    @State private var isDebugExpanded = false
+    @State private var showsSystemPrompt = false
 
     private var hasResult: Bool { !session.result.isEmpty || !session.answer.isEmpty || session.isGenerating }
 
@@ -30,9 +34,7 @@ struct PromptView: View {
 
     var body: some View {
         Group {
-            if let confirmation = session.confirmation {
-                confirmationView(confirmation)
-            } else if session.needsSetup {
+            if session.needsSetup {
                 setupView
             } else {
                 promptView
@@ -49,6 +51,9 @@ struct PromptView: View {
         }
         .onChange(of: session.focusToken) {
             isFieldFocused = true
+            // Each new panel starts with the Debug section collapsed.
+            isDebugExpanded = false
+            showsSystemPrompt = false
         }
         .onChange(of: isFieldDisabled) { _, value in
             if !value { isFieldFocused = true }
@@ -81,6 +86,10 @@ struct PromptView: View {
             }
             if !shownResult.isEmpty {
                 responseBlock(shownResult, muted: session.isGenerating)
+            }
+
+            if let debug = session.debug {
+                debugSection(debug)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -158,13 +167,6 @@ struct PromptView: View {
                 KeyHint(showsReturn: true, label: String(localized: "Open Settings", bundle: .app), isHighlighted: true, action: openSettings)
             }
         }
-    }
-
-    private func confirmationView(_ text: String) -> some View {
-        Label(text, systemImage: "checkmark.circle.fill")
-            .font(.system(size: 15, design: .serif))
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The panel opens before the window text is read; typing waits for it.
@@ -369,6 +371,212 @@ struct PromptView: View {
 
     private var canCopyAnswer: Bool {
         session.result.isEmpty && !session.answer.isEmpty && !session.isGenerating
+    }
+
+    /// What was sent and what came back. Everything here comes from this panel's memory; nothing
+    /// is saved, logged, or exported.
+    private func debugSection(_ debug: DebugSnapshot) -> some View {
+        DisclosureGroup(isExpanded: $isDebugExpanded) {
+            VStack(alignment: .leading, spacing: 10) {
+                blockLabel(String(localized: "Context sent", bundle: .app))
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(debug.fields, id: \.kind) { field in
+                        debugFieldRow(field, late: debug.imageLate)
+                    }
+                }
+                if let jpeg = debug.sentImageJPEG, let image = NSImage(data: jpeg) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: 260, maxHeight: 170, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.2)))
+                        .accessibilityLabel(String(localized: "The screenshot sent with the request", bundle: .app))
+                }
+                ScrollView {
+                    Text(debug.context)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 180)
+                .padding(8)
+                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+
+                DisclosureGroup(isExpanded: $showsSystemPrompt) {
+                    ScrollView {
+                        Text(debug.systemPrompt)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 180)
+                    .padding(8)
+                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                } label: {
+                    Text("System prompt", bundle: .app)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+
+                blockLabel(String(localized: "Server", bundle: .app))
+                if let server = debug.server {
+                    debugServerRows(server)
+                } else {
+                    Text("No debug headers: this provider doesn't report them, or this account isn't an admin.", bundle: .app)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.65))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let echo = debug.echo {
+                    Group {
+                        if let retry = echo.retrySimilarity {
+                            Text("The retry repeated the other person too (\(retry)% similar); showing the attempt least like their message.", bundle: .app)
+                        } else {
+                            Text("The first reply repeated the other person (\(echo.firstSimilarity)% similar), so Feather generated it again.", bundle: .app)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                if let error = debug.error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red.opacity(0.95))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                HStack(spacing: 10) {
+                    Button(action: describeImage) {
+                        Label(String(localized: "What does the AI see?", bundle: .app), systemImage: "eye")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(debug.vision.isLoading || session.isGenerating)
+                    .pointingHandCursor()
+                    if debug.vision.isLoading {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                if let error = debug.vision.error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red.opacity(0.95))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !debug.vision.text.isEmpty {
+                    Text(debug.vision.text)
+                        .font(.system(size: 12, design: .serif))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                }
+                if let server = debug.vision.server {
+                    debugServerRows(server)
+                }
+            }
+            .padding(.top, 8)
+        } label: {
+            Label(String(localized: "Debug", bundle: .app), systemImage: "ladybug")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.7))
+        }
+    }
+
+    private func debugFieldRow(_ field: DebugField, late: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(debugFieldLabel(field.kind))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.62))
+                .frame(width: 120, alignment: .leading)
+            Text(debugFieldValue(field, late: late))
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func debugFieldLabel(_ kind: DebugField.Kind) -> String {
+        switch kind {
+        case .app: String(localized: "App", bundle: .app)
+        case .windowTitle: String(localized: "Window title", bundle: .app)
+        case .selectedText: String(localized: "Selected text", bundle: .app)
+        case .focusedText: String(localized: "Focused field text", bundle: .app)
+        case .windowText: String(localized: "Window text", bundle: .app)
+        case .screenshot: String(localized: "Screenshot", bundle: .app)
+        }
+    }
+
+    private func debugFieldValue(_ field: DebugField, late: Bool) -> String {
+        if field.state == .off {
+            return String(localized: "Off", bundle: .app)
+        }
+        if field.state == .empty {
+            if case .some(.notReady) = field.detail {
+                return String(localized: "Not ready when the request was sent", bundle: .app)
+            }
+            return String(localized: "Empty", bundle: .app)
+        }
+        guard let detail = field.detail else {
+            return String(localized: "Included", bundle: .app)
+        }
+        switch detail {
+        case .characters(let count, let cut, let partial):
+            var parts = [String(format: String(localized: "%d characters", bundle: .app), locale: .current, count)]
+            if cut { parts.append(String(localized: "cut to 8,000 characters", bundle: .app)) }
+            if partial { parts.append(String(localized: "partial window", bundle: .app)) }
+            return parts.joined(separator: " · ")
+        case .image(let bytes, let width, let height):
+            var value = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+            if let width, let height { value += " · \(width)×\(height)" }
+            if late { value += " · " + String(localized: "Not ready when the request was sent", bundle: .app) }
+            return value
+        case .notReady:
+            return String(localized: "Included", bundle: .app)
+        }
+    }
+
+    private func debugServerRows(_ server: DebugServer) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let provider = server.provider {
+                debugRow(String(localized: "Provider", bundle: .app), provider)
+            }
+            if let model = server.model {
+                debugRow(String(localized: "Model", bundle: .app), model)
+            }
+            if let image = server.image {
+                debugRow(String(localized: "Image", bundle: .app), debugImageDelivery(image))
+            }
+            if !server.attempts.isEmpty {
+                debugRow(String(localized: "Attempts", bundle: .app), server.attempts.joined(separator: ", "))
+            }
+        }
+    }
+
+    private func debugRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.62))
+                .frame(width: 120, alignment: .leading)
+            Text(value)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.85))
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func debugImageDelivery(_ image: String) -> String {
+        switch image {
+        case "forwarded": String(localized: "Forwarded", bundle: .app)
+        case "stripped": String(localized: "Stripped: the model can't read images", bundle: .app)
+        case "none": String(localized: "None", bundle: .app)
+        default: image
+        }
     }
 
     private func updateTypingState(for instruction: String) {

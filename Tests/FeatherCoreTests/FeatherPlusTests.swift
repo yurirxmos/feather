@@ -86,6 +86,16 @@ final class FeatherPlusTests: XCTestCase {
         XCTAssertEqual(account.periodEnd, ISO8601DateFormatter().date(from: "2026-11-01T00:00:00Z"))
     }
 
+    func testDecodeAccountReadsWhetherTheAccountIsAnAdmin() throws {
+        let admin = try FeatherPlus.decodeAccount(Data(#"{"email":"a@example.com","admin":true}"#.utf8))
+        XCTAssertTrue(admin.admin)
+        // A server that predates debug mode, or an account that isn't an admin, sends no flag.
+        let plain = try FeatherPlus.decodeAccount(Data(#"{"email":"a@example.com"}"#.utf8))
+        XCTAssertFalse(plain.admin)
+        let denied = try FeatherPlus.decodeAccount(Data(#"{"email":"a@example.com","admin":false}"#.utf8))
+        XCTAssertFalse(denied.admin)
+    }
+
     func testDecodeAccountToleratesMissingAndUnknownValues() throws {
         let json = """
         {"email":"a@example.com","plan":"enterprise","period_end":"2026-11-01T00:00:00Z",

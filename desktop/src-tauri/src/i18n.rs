@@ -30,6 +30,7 @@ pub fn t(english: &str) -> String {
 
 const TRANSLATIONS: &[(&str, &str)] = &[
     ("Add an API key in Settings.", "Adicione uma chave de API nas Configurações."),
+    ("A development build does not update itself.", "Uma versão de desenvolvimento não se atualiza sozinha."),
     ("Check for Updates…", "Procurar Atualizações…"),
     ("Check the email address, or leave it empty.", "Confira o endereço de e-mail ou deixe o campo vazio."),
     ("Couldn't send your feedback. Check your connection and try again.", "Não foi possível enviar seu feedback. Confira sua conexão e tente de novo."),
@@ -74,6 +75,11 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Sign-in timed out. Try again.", "O login expirou. Tente novamente."),
     ("Signed in to Feather", "Você entrou no Feather"),
     ("Stopped after 1 minute. Review the text before inserting it.", "Interrompido após 1 minuto. Revise o texto antes de inseri-lo."),
+    ("Feather couldn't write a reply. Try again.", "O Feather não conseguiu escrever uma resposta. Tente de novo."),
+    (
+        "Feather repeated the message on screen instead of writing a reply. Try again.",
+        "O Feather repetiu a mensagem na tela em vez de escrever uma resposta. Tente de novo.",
+    ),
     ("The base URL in Settings is not valid.", "A URL base nas Configurações não é válida."),
     ("The model declined this request.", "O modelo recusou esta solicitação."),
     (
@@ -91,8 +97,6 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("The reply stopped arriving and may be incomplete. Review it before inserting it.", "A resposta parou de chegar e pode estar incompleta. Revise antes de inserir."),
     ("That field takes a password, so Feather copied the reply instead of pasting it.", "Esse campo é de senha, então o Feather copiou a resposta em vez de colar."),
     ("{app} is no longer open, so Feather can't insert the reply. Copy it instead.", "{app} não está mais aberto, então o Feather não consegue inserir a resposta. Copie-a em vez disso."),
-    ("Pasted into {app}", "Colado em {app}"),
-    ("Pasted", "Colado"),
     ("A new version of Feather is being published. Try again in a few minutes.", "Uma nova versão do Feather está sendo publicada. Tente de novo em alguns minutos."),
     ("Feather could not reach the update server. Check your connection and try again.", "O Feather não conseguiu falar com o servidor de atualizações. Confira sua conexão e tente de novo."),
 ];

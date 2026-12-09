@@ -1,6 +1,7 @@
 .build/
 .swiftpm/
 dist/
+dev-logs/
 *.xcodeproj/xcuserdata/
 .DS_Store
 promo/

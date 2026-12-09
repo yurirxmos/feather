@@ -24,6 +24,15 @@ public struct GenerationRequest: Equatable, Sendable {
         case providerDefault
     }
 
+    /// Whether the Feather Plus proxy should report what it did with this request. Only an admin
+    /// account may ask, and the proxy checks again; the value is the `X-Feather-Debug` header.
+    public enum Debug: String, Equatable, Sendable {
+        /// A normal reply: metadata headers only, still counted against the allowance.
+        case metadata = "1"
+        /// The panel's on-demand "What does the AI see?" call: metadata headers, never charged.
+        case describe
+    }
+
     public var system: String
     /// Alternating user/assistant turns, starting and ending with a user turn.
     public var turns: [Turn]
@@ -33,6 +42,7 @@ public struct GenerationRequest: Equatable, Sendable {
     public var maxTokens: Int
     public var sessionID: String
     public var reasoning: Reasoning
+    public var debug: Debug?
 
     public init(
         system: String,
@@ -41,7 +51,8 @@ public struct GenerationRequest: Equatable, Sendable {
         model: String,
         maxTokens: Int,
         sessionID: String = "",
-        reasoning: Reasoning = .minimal
+        reasoning: Reasoning = .minimal,
+        debug: Debug? = nil
     ) {
         self.system = system
         self.turns = turns
@@ -50,6 +61,7 @@ public struct GenerationRequest: Equatable, Sendable {
         self.maxTokens = maxTokens
         self.sessionID = sessionID
         self.reasoning = reasoning
+        self.debug = debug
     }
 }
 
@@ -121,11 +133,13 @@ extension LLMProvider {
     }
 
     /// Streams text deltas. Cancelling the consuming task cancels the HTTP request. The stream
-    /// fails with `LLMError.timedOut` once `deadline` passes.
+    /// fails with `LLMError.timedOut` once `deadline` passes. `onResponse` sees every response
+    /// before its body, including a rejected one, for the admin debug headers.
     public func stream(
         _ request: GenerationRequest,
         session: URLSession = .shared,
-        deadline: Duration = LLMStreamPump.responseDeadline
+        deadline: Duration = LLMStreamPump.responseDeadline,
+        onResponse: (@Sendable (HTTPURLResponse) -> Void)? = nil
     ) -> AsyncThrowingStream<String, Error> {
         let stream = AsyncThrowingStream<String, Error> { continuation in
             let task = Task {
@@ -134,12 +148,12 @@ extension LLMProvider {
                     if !controlsReasoning || ReasoningSupport.shared.rejectsMinimal(request.model) {
                         request.reasoning = .providerDefault
                     }
-                    var (bytes, status) = try await open(request, session: session)
+                    var (bytes, status) = try await open(request, session: session, onResponse: onResponse)
                     // Some models reject the reasoning control. Ask again with the model's
                     // default and remember it, so later requests skip the failed attempt.
                     if status == 400, request.reasoning == .minimal {
                         request.reasoning = .providerDefault
-                        (bytes, status) = try await open(request, session: session)
+                        (bytes, status) = try await open(request, session: session, onResponse: onResponse)
                         if (200..<300).contains(status) {
                             ReasoningSupport.shared.markMinimalRejected(request.model)
                         }
@@ -165,10 +179,13 @@ extension LLMProvider {
 
     private func open(
         _ request: GenerationRequest,
-        session: URLSession
+        session: URLSession,
+        onResponse: (@Sendable (HTTPURLResponse) -> Void)?
     ) async throws -> (URLSession.AsyncBytes, Int) {
         let (bytes, response) = try await session.bytes(for: makeURLRequest(for: request))
-        return (bytes, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        let http = response as? HTTPURLResponse
+        if let http { onResponse?(http) }
+        return (bytes, http?.statusCode ?? 0)
     }
 }
 

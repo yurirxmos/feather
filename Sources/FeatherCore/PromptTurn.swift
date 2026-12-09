@@ -60,6 +60,10 @@ public enum PromptTurn {
     /// How long a panel hidden by the shortcut or a click elsewhere can be picked up again.
     public static let resumeWindow: TimeInterval = 60
 
+    /// How long a submitted prompt waits for the window screenshot after the text capture. A
+    /// screenshot that is not ready by then is left out of that request, which goes with text only.
+    public static let screenshotWait: Duration = .milliseconds(1500)
+
     /// Whether showing the panel resumes the hidden session, adding a new capture to it, instead
     /// of saving it to recent conversations and starting fresh. Only the same app, soon after,
     /// resumes, so one app's context and conversation never shape a reply meant for another.

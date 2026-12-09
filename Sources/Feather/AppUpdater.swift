@@ -3,6 +3,10 @@ import Sparkle
 
 /// Owns Sparkle's standard updater. Release builds carry `SUFeedURL` in their Info.plist (see
 /// `scripts/bundle.sh`); local builds without it never start the updater.
+///
+/// The owner's rule: an update installs without asking the user. Sparkle's silent mode downloads
+/// it in the background and applies it on the next quit, which is when macOS lets a running bundle
+/// be replaced; the scheduled check and the check on launch are what find it.
 @MainActor
 final class AppUpdater: NSObject {
     private var controller: SPUStandardUpdaterController?
@@ -10,7 +14,10 @@ final class AppUpdater: NSObject {
     override init() {
         super.init()
         if let feedURL = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String, !feedURL.isEmpty {
-            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+            controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            // Never asks, and never opens an alert: the download runs quietly and the install
+            // happens when Feather quits.
+            controller?.updater.automaticallyDownloadsUpdates = true
         }
     }
 
@@ -22,19 +29,9 @@ final class AppUpdater: NSObject {
         controller?.checkForUpdates(sender)
     }
 
-    /// Silent check on launch, in addition to Sparkle's scheduled checks; it only shows UI when an
-    /// update is found.
+    /// Silent check on launch, in addition to Sparkle's scheduled checks: an update it finds
+    /// downloads and installs without a prompt.
     func checkForUpdatesInBackground() {
         controller?.updater.checkForUpdatesInBackground()
-    }
-}
-
-extension AppUpdater: SPUUpdaterDelegate {
-    /// Feather is a menu-bar accessory app, so an update found by a background check would
-    /// otherwise open its alert behind other windows. Activating first brings it to the front.
-    nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        Task { @MainActor in
-            NSApp.activate(ignoringOtherApps: true)
-        }
     }
 }

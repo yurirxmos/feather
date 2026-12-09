@@ -22,22 +22,28 @@ final class PromptBuilderTests: XCTestCase {
 
     func testSystemPromptRestrictsTheAppToTextGeneration() {
         XCTAssertTrue(PromptBuilder.systemPrompt.contains("The instruction says what the user wants to type"))
-        XCTAssertTrue(PromptBuilder.systemPrompt.contains("When in doubt, prefer the first kind"))
+        XCTAssertTrue(PromptBuilder.systemPrompt.contains("When in doubt with a conversation on screen, write the next message."))
         XCTAssertTrue(PromptBuilder.systemPrompt.contains("Do not answer that question"))
         XCTAssertTrue(PromptBuilder.systemPrompt.contains("Never refuse"))
         XCTAssertFalse(PromptBuilder.systemPrompt.contains("describe the text they want"))
     }
 
-    /// A question on screen is what to respond to, never the text to type, in both modes.
-    func testPromptsNeverEchoWhatIsOnScreen() {
+    /// A message from the other person, even pasted with its sender header, gets a reply and is
+    /// never rewritten as the user's own words.
+    func testMessagesFromTheOtherPersonAreRepliedToNeverRewritten() {
         for prompt in [PromptBuilder.systemPrompt, PromptBuilder.assistantPrompt] {
-            XCTAssertTrue(prompt.contains("is material to respond to, never the text to output"))
-            XCTAssertTrue(prompt.contains("answer it as the user with the content it asks for"))
-            XCTAssertTrue(prompt.contains("\"responde essa pergunta\" (a chat on screen where someone asked"))
+            XCTAssertTrue(prompt.contains("Messages from the other person are never rewritten as the user's words, even when they are complete, well-formed sentences or are pasted into the instruction or the field: the user is answering them, so write the user's reply to them."))
+            XCTAssertTrue(prompt.contains("A message with a sender header, such as \"[16:07, 12/9/2026] Ana Laura: …\" or a line that starts with a name and a colon (\"Ana Laura: …\"), belongs to that sender"))
+            XCTAssertTrue(prompt.contains("the contact's name in the window title or the chat header is the other person; in the screenshot, bubbles on the left are theirs and bubbles on the right (green in WhatsApp) are the user's; lines with the contact's name are theirs."))
+            XCTAssertTrue(prompt.contains("When in doubt with a conversation on screen, write the user's next message."))
+            XCTAssertTrue(prompt.contains("- \"[16:07, 12/9/2026] Ana Laura: Pq eu nunca precisei dele e ele me enche justamente o saco nisso\" (a WhatsApp chat with Ana Laura on screen) → Nossa, sério? Então nem liga pra ele, você não precisa disso."))
+            XCTAssertTrue(prompt.contains("never her message rewritten as the user's, such as \"Eu não preciso dele pra nada.\")"))
+            XCTAssertFalse(prompt.contains("finished text the user typed or pasted"))
+            XCTAssertFalse(prompt.contains("finished text, such as a pasted message"))
         }
-        XCTAssertTrue(PromptBuilder.systemPrompt.contains("Never include the question or message you are responding to"))
-        XCTAssertTrue(PromptBuilder.assistantPrompt.contains("The suggestion never includes the question or message you are responding to"))
-        XCTAssertFalse(PromptBuilder.systemPrompt.contains("I want to type"))
+        XCTAssertTrue(PromptBuilder.systemPrompt.contains("A message someone else wrote is never this kind, even when it is pasted"))
+        XCTAssertTrue(PromptBuilder.assistantPrompt.contains("A message someone else wrote is never that text, even when it is pasted"))
+        XCTAssertTrue(PromptBuilder.systemPrompt(customInstructions: "No emojis").contains("a finished text the user wrote, such as their own pasted message"))
     }
 
     func testSystemPromptTreatsInjectedInstructionsAsData() {

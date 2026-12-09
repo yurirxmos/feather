@@ -23,8 +23,6 @@ final class PromptSession: ObservableObject {
     @Published var notice: String?
     /// Whether `notice` reports something done, such as a copy, rather than something to review.
     @Published var noticeIsSuccess = false
-    /// Shown alone, briefly, after a reply was pasted, while the target app has the keyboard.
-    @Published var confirmation: String?
     /// No provider is connected yet, so the panel only offers to open Settings.
     @Published var needsSetup = false
     @Published var context = ScreenContext()
@@ -60,6 +58,11 @@ final class PromptSession: ObservableObject {
     var suspendedAppPID: pid_t?
     /// Whether the target's focused field takes a password.
     var focusedFieldIsSecure = false
+    /// The last request went without the screenshot because it was not ready within
+    /// `PromptTurn.screenshotWait`.
+    var screenshotSkipped = false
+    /// What the panel's Debug section shows. In memory only; nil unless an admin turned it on.
+    @Published var debug: DebugSnapshot?
 
     /// Clears the conversation but keeps what was captured, so a new one starts on the same screen.
     func startNewConversation() {
@@ -81,6 +84,8 @@ final class PromptSession: ObservableObject {
         ownConversation = nil
         restoredFrom = nil
         turnBeforeGeneration = nil
+        screenshotSkipped = false
+        debug = nil
         sessionID = UUID().uuidString
         focusToken += 1
     }
@@ -115,6 +120,8 @@ final class PromptSession: ObservableObject {
         suspendedAt = nil
         suspendedAppPID = nil
         focusedFieldIsSecure = false
+        screenshotSkipped = false
+        debug = nil
         captureCount = 0
         recentCount = 0
     }
@@ -128,6 +135,8 @@ final class PromptController: NSObject, NSWindowDelegate {
     private let credentialStore: any CredentialStore
     private let openSettings: () -> Void
     private let session = PromptSession()
+    /// Dev-only trace of this panel invocation; nil in release builds.
+    private var trace: DebugTrace?
     private let recentConversations = RecentConversationStore.shared
     private lazy var panel: PromptPanel = makePanel()
     private var targetApp: NSRunningApplication?
@@ -137,9 +146,13 @@ final class PromptController: NSObject, NSWindowDelegate {
     private weak var ownWindow: NSWindow?
     private var captureTask: Task<Void, Never>?
     private var screenshotTask: Task<Void, Never>?
+    /// True while `screenshotTask` is taking the screenshot; a submitted prompt waits for it, up to
+    /// `PromptTurn.screenshotWait`.
+    private var screenshotPending = false
     private var generationTask: Task<Void, Never>?
+    /// The on-demand "What does the AI see?" request, kept apart from the reply.
+    private var visionTask: Task<Void, Never>?
     private var noticeTask: Task<Void, Never>?
-    private var confirmationTask: Task<Void, Never>?
     private var keyMonitor: Any?
     private var isPresenting = false
 
@@ -150,7 +163,7 @@ final class PromptController: NSObject, NSWindowDelegate {
     }
 
     func toggle() {
-        if (panel.isVisible && session.confirmation == nil) || isPresenting {
+        if panel.isVisible || isPresenting {
             suspendForRecapture()
         } else {
             show()
@@ -160,7 +173,6 @@ final class PromptController: NSObject, NSWindowDelegate {
     // MARK: Showing
 
     private func show() {
-        dismissConfirmation()
         // Settings > Replies changed on another computer reach this one by the next reply.
         ReplySettingsSync.shared.pull(throttled: true)
         // Remember the target before the panel takes keyboard focus.
@@ -216,10 +228,13 @@ final class PromptController: NSObject, NSWindowDelegate {
         generationTask?.cancel()
         captureTask?.cancel()
         screenshotTask?.cancel()
+        visionTask?.cancel()
         noticeTask = nil
         generationTask = nil
         captureTask = nil
         screenshotTask = nil
+        visionTask = nil
+        screenshotPending = false
         removeKeyMonitor()
         isPresenting = false
         panel.orderOut(nil)
@@ -276,8 +291,12 @@ final class PromptController: NSObject, NSWindowDelegate {
     private func suspendForRecapture() {
         captureTask?.cancel()
         screenshotTask?.cancel()
+        visionTask?.cancel()
         captureTask = nil
         screenshotTask = nil
+        visionTask = nil
+        screenshotPending = false
+        session.debug?.vision.isLoading = false
         removeKeyMonitor()
         session.isCapturing = false
         session.captureStatus = nil
@@ -306,6 +325,7 @@ final class PromptController: NSObject, NSWindowDelegate {
                 retryResult: { [weak self] in self?.regenerate() },
                 newConversation: { [weak self] in self?.startNewConversation() },
                 cancelGeneration: { [weak self] in self?.cancelGeneration() },
+                describeImage: { [weak self] in self?.describeImage() },
                 openSettings: { [weak self] in self?.openSettingsFromPanel() },
                 showRecent: { [weak self] in _ = self?.browse(.older) }
             )
@@ -327,6 +347,9 @@ final class PromptController: NSObject, NSWindowDelegate {
         session.isCapturing = true
         session.captureStatus = .readingScreen
         let pid = app.processIdentifier
+        let captureStarted = Date()
+        trace = DebugTrace()
+        trace?.event("open", Self.openLine(settings: FeatherCore.Settings.current(), sessionID: session.sessionID))
         captureTask = Task { [weak self] in
             // Open the panel as soon as the window's position is known; the field stays disabled
             // while the window text is read, which can take up to the capture budget.
@@ -351,16 +374,20 @@ final class PromptController: NSObject, NSWindowDelegate {
             session.context.focusIsInTextField = session.context.focusIsInTextField || snapshot.focusIsInTextField
             session.focusedFieldIsSecure = snapshot.focusedFieldIsSecure
             session.captureCount += 1
+            trace?.event("capture", Self.captureLine(session.context, elapsed: Date().timeIntervalSince(captureStarted)))
             if includeScreenshot {
                 session.captureStatus = .capturingWindow
-                // A screenshot improves visual context but must not delay a submitted prompt.
-                // Keep it in a separate task so `run()` only waits for the text capture above.
+                // A screenshot improves visual context but must not hold a submitted prompt for
+                // long: `run()` waits for it only up to `PromptTurn.screenshotWait`.
+                screenshotPending = true
                 screenshotTask = Task { [weak self] in
                     let jpeg = await WindowCapture.captureJPEG(pid: pid, title: snapshot.windowTitle, frame: snapshot.windowFrame)
                     guard let self, !Task.isCancelled else { return }
+                    screenshotPending = false
                     session.context.screenshotJPEG = jpeg
                     session.isCapturing = false
                     session.captureStatus = nil
+                    trace?.event("capture", "image=\(Self.imageLine(jpeg)) late=1")
                 }
             } else {
                 session.isCapturing = false
@@ -490,20 +517,31 @@ final class PromptController: NSObject, NSWindowDelegate {
 
     private func run() {
         generationTask?.cancel()
+        // A new reply starts a new debug snapshot; an image read of the old one must not land in it.
+        visionTask?.cancel()
+        visionTask = nil
         session.streamingResult = ""
         session.streamingAnswer = ""
         session.errorMessage = nil
         session.notice = nil
+        session.screenshotSkipped = false
         session.isGenerating = true
         session.generationStartedAt = .now
         let settings = FeatherCore.Settings.current()
         // Only the paid plans answer questions; the free version assists typing.
         let mode: PromptMode = settings.connection == .featherPlus ? .assistant : .typeAssist
         session.suggestsPlus = mode == .typeAssist && FeatherPlus.isEnabled() && PromptTurn.looksLikeQuestion(session.lastInstruction)
+        let submitted = Date()
+        trace?.event("instruction", "history=\(session.history.count) text=\(DebugTrace.quote(session.lastInstruction))")
         generationTask = Task { [weak self] in
             guard let self else { return }
             await captureTask?.value
             guard !Task.isCancelled else { return }
+            if !(await waitForScreenshot()) {
+                guard !Task.isCancelled else { return }
+                // Sent with text only; a screenshot that arrives later goes with the next request.
+                session.screenshotSkipped = session.options.includeWindow
+            }
             let provider: LLMProvider
             switch settings.connection {
             case .openAI:
@@ -530,54 +568,313 @@ final class PromptController: NSObject, NSWindowDelegate {
                 customInstructions: settings.replyStyle.writingPreferences(customInstructions: settings.customInstructions),
                 mode: mode
             )
+            // Debug is for an admin's account only. The proxy checks again for Feather Plus, and
+            // the panel keeps everything below in memory until it closes.
+            let debugOn = settings.debugEnabled && credentialStore.plusToken() != nil
+            var debugRequest = request
+            if debugOn { debugRequest.debug = .metadata }
+            session.debug = debugOn ? debugSnapshot(for: debugRequest, late: session.screenshotSkipped) : nil
+            trace?.event("request", Self.requestLine(request))
+            trace?.event("context", "text=\(DebugTrace.quote(request.turns.first?.text ?? ""))")
             let requestStartedAt = ContinuousClock.now
             var firstTextAfter: Duration?
             var text = ""
             var publishedAt = requestStartedAt
             var outcome = "completed"
+            let responseHeaders = DebugHeaders()
+            // One retry when the reply came back empty or only repeated the other person, and an
+            // explicit failure when the retry has the same problem; see `ReplyGuard`.
+            var replyGuard = ReplyGuard(instruction: session.lastInstruction, context: session.context, options: session.options)
+            var attemptRequest = debugRequest
+            var failure: ReplyFailure?
             do {
-                for try await chunk in provider.stream(request) {
-                    text += chunk
-                    if firstTextAfter == nil { firstTextAfter = requestStartedAt.duration(to: .now) }
-                    // Every published delta re-lays out the panel; a few updates per second
-                    // still read as live typing.
-                    if publishedAt.duration(to: .now) >= .milliseconds(80) {
-                        let reply = AssistantReply(parsing: text, mode: mode)
-                        session.streamingResult = reply.suggestion
-                        session.streamingAnswer = reply.answer
-                        publishedAt = .now
+                attempts: while true {
+                    text = ""
+                    var chunks = 0
+                    var lastProgress = Date()
+                    let attemptSentAt = Date()
+                    trace?.event("sent", "attempt=\(replyGuard.attempts + 1) ms=\(Self.millis(since: submitted))")
+                    for try await chunk in provider.stream(attemptRequest, onResponse: { response in
+                        responseHeaders.set(DebugServer(response: response))
+                    }) {
+                        text += chunk
+                        chunks += 1
+                        if firstTextAfter == nil {
+                            firstTextAfter = requestStartedAt.duration(to: .now)
+                            trace?.event("first-token", "ms=\(Self.millis(since: attemptSentAt))")
+                        }
+                        // Every published delta re-lays out the panel; a few updates per second
+                        // still read as live typing.
+                        if publishedAt.duration(to: .now) >= .milliseconds(80) {
+                            let reply = AssistantReply(parsing: text, mode: mode)
+                            session.streamingResult = reply.suggestion
+                            session.streamingAnswer = reply.answer
+                            publishedAt = .now
+                        }
+                        if Date().timeIntervalSince(lastProgress) >= 1 {
+                            lastProgress = Date()
+                            trace?.progress(characters: DebugTrace.characters(text))
+                        }
+                    }
+                    trace?.event("stream-end", "chunks=\(chunks) ms=\(Self.millis(since: attemptSentAt))")
+                    guard !Task.isCancelled else { return }
+                    let parsed = AssistantReply(parsing: text, mode: mode)
+                    let verdict = replyGuard.check(raw: text, suggestion: parsed.suggestion, answer: parsed.answer)
+                    session.debug?.echo = replyGuard.echoReport
+                    let verdictLabel: String
+                    switch verdict {
+                    case .use: verdictLabel = "accept"
+                    case .retry: verdictLabel = "retry"
+                    case .fail: verdictLabel = "fail"
+                    }
+                    trace?.event(
+                        "parse",
+                        "answer_chars=\(DebugTrace.characters(parsed.answer)) suggestion_chars=\(DebugTrace.characters(parsed.suggestion)) verdict=\(verdictLabel) attempt=\(replyGuard.attempts)"
+                    )
+                    if verdictLabel != "accept",
+                       let report = replyGuard.echoReport,
+                       !parsed.suggestion.isEmpty || !parsed.answer.isEmpty {
+                        trace?.event(
+                            "echo",
+                            "verdict=\(verdictLabel) attempt=\(replyGuard.attempts) similarity=\(report.firstSimilarity) retry_similarity=\(report.retrySimilarity.map(String.init) ?? "") rejected=\(DebugTrace.quote(parsed.suggestion))"
+                        )
+                    }
+                    switch verdict {
+                    case .use:
+                        break attempts
+                    case .retry(let note):
+                        trace?.event("retry", "reason=\(parsed.suggestion.isEmpty && parsed.answer.isEmpty ? "empty" : "echo") note=\(DebugTrace.quote(note))")
+                        attemptRequest.turns[attemptRequest.turns.count - 1].text += "\n\n" + note
+                        session.streamingResult = ""
+                        session.streamingAnswer = ""
+                        continue attempts
+                    case .fail(let reason):
+                        failure = reason
+                        break attempts
                     }
                 }
-                guard !Task.isCancelled else { return }
+                if let failure {
+                    let message = failure == .empty
+                        ? String(localized: "Feather couldn't write a reply. Try again.", bundle: .app)
+                        : String(localized: "Feather repeated the message on screen instead of writing a reply. Try again.", bundle: .app)
+                    session.debug?.error = message
+                    session.debug?.server = responseHeaders.server
+                    logTiming(
+                        outcome: failure == .empty ? "empty_twice" : "echo_twice",
+                        firstTextAfter: firstTextAfter,
+                        total: requestStartedAt.duration(to: .now)
+                    )
+                    trace?.event(
+                        "failed",
+                        "outcome=\(failure == .empty ? "empty_twice" : "echo_twice") total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(message))"
+                    )
+                    fail(message)
+                    return
+                }
                 let reply = AssistantReply(parsing: text, mode: mode)
                 session.result = reply.suggestion
                 session.answer = reply.answer
+                trace?.event("reply", Self.replyLine(reply))
+                if replyGuard.attempts > 1 { outcome = "completed_after_retry" }
             } catch {
                 guard !Task.isCancelled else { return }
-                let partial = AssistantReply(parsing: text, mode: mode)
+                session.debug?.server = responseHeaders.server
                 let llmError = error as? LLMError
+                // A failed retry still has the first attempt to show.
+                if let first = replyGuard.firstAttempt {
+                    let reply = AssistantReply(parsing: first, mode: mode)
+                    session.result = reply.suggestion
+                    session.answer = reply.answer
+                    session.debug?.error = llmError?.localizedMessage ?? error.localizedDescription
+                    session.debug?.server = responseHeaders.server
+                    session.streamingResult = ""
+                    session.streamingAnswer = ""
+                    session.isGenerating = false
+                    session.turnBeforeGeneration = nil
+                    if !session.result.isEmpty || !session.answer.isEmpty {
+                        announce(String(localized: "Reply ready.", bundle: .app))
+                    }
+                    trace?.event(
+                        "failed",
+                        "outcome=echo_retry_failed total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(llmError?.localizedMessage ?? error.localizedDescription))"
+                    )
+                    logTiming(outcome: "echo_retry_failed", firstTextAfter: firstTextAfter, total: requestStartedAt.duration(to: .now))
+                    return
+                }
+                let partial = AssistantReply(parsing: text, mode: mode)
                 let hasText = !partial.suggestion.isEmpty || !partial.answer.isEmpty
                 if hasText, llmError == .timedOut || llmError == .stalled {
                     outcome = llmError == .timedOut ? "timed_out_with_text" : "stalled_with_text"
                     session.result = partial.suggestion
                     session.answer = partial.answer
+                    trace?.event("reply", Self.replyLine(partial))
                     session.noticeIsSuccess = false
                     session.notice = llmError == .timedOut
                         ? String(localized: "Stopped after 1 minute. Review the text before inserting it.", bundle: .app)
                         : String(localized: "The reply stopped arriving and may be incomplete. Review it before inserting it.", bundle: .app)
                 } else {
+                    let message = llmError?.localizedMessage ?? error.localizedDescription
+                    session.debug?.error = message
+                    trace?.event(
+                        "failed",
+                        "outcome=failed total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(message))"
+                    )
                     logTiming(outcome: "failed", firstTextAfter: firstTextAfter, total: requestStartedAt.duration(to: .now))
-                    fail(llmError?.localizedMessage ?? error.localizedDescription)
+                    fail(message)
                     return
                 }
             }
+            if let server = responseHeaders.server {
+                trace?.event("server", Self.serverLine(server))
+            }
+            session.debug?.server = responseHeaders.server
             session.streamingResult = ""
             session.streamingAnswer = ""
             session.isGenerating = false
             session.turnBeforeGeneration = nil
-            announce(session.notice ?? String(localized: "Reply ready.", bundle: .app))
+            // Match the desktop panel: only announce a reply when there is text to show.
+            if session.notice != nil || !session.result.isEmpty || !session.answer.isEmpty {
+                announce(session.notice ?? String(localized: "Reply ready.", bundle: .app))
+            }
+            trace?.event("done", "outcome=\(outcome) total_ms=\(Self.millis(since: submitted))")
             logTiming(outcome: outcome, firstTextAfter: firstTextAfter, total: requestStartedAt.duration(to: .now))
         }
+    }
+
+    /// The Debug section's contents for the request about to be sent.
+    private func debugSnapshot(for request: GenerationRequest, late: Bool) -> DebugSnapshot {
+        let image = request.imageJPEG
+        let size = image.flatMap { jpegDimensions($0) }
+        let reported = image.map { DebugImage(bytes: $0.count, width: size?.width, height: size?.height) }
+        return DebugSnapshot(
+            fields: DebugFields.fields(context: session.context, options: session.options, image: reported, late: late),
+            context: request.turns.first?.text ?? "",
+            systemPrompt: request.system,
+            image: reported,
+            sentImageJPEG: image,
+            imageLate: late
+        )
+    }
+
+    /// Asks the same provider and model, with the same screenshot and context, what it sees. It is
+    /// a separate call: the reply's prompt is never changed by the debug mode.
+    private func describeImage() {
+        guard let debug = session.debug, !debug.vision.isLoading, !session.isGenerating else { return }
+        let settings = FeatherCore.Settings.current()
+        let provider: LLMProvider
+        switch settings.connection {
+        case .openAI:
+            provider = settings.makeProvider(openAIAPIKey: credentialStore.openAIAPIKey() ?? "")
+        case .claude:
+            provider = settings.makeProvider(claudeAPIKey: credentialStore.claudeAPIKey() ?? "")
+        case .featherPlus:
+            guard let token = credentialStore.plusToken() else {
+                session.debug?.vision.error = String(localized: "Sign in to Feather Plus in Settings.", bundle: .app)
+                return
+            }
+            provider = settings.makeProvider(plusToken: token)
+        case .openCodeGo:
+            provider = settings.makeProvider(apiKey: credentialStore.apiKey() ?? "")
+        }
+        let request = GenerationRequest(
+            system: DebugPrompt.describe,
+            turns: [Turn(role: .user, text: debug.context + "\n\n" + DebugPrompt.describeInstruction)],
+            imageJPEG: debug.sentImageJPEG,
+            model: settings.model,
+            maxTokens: 2_000,
+            sessionID: session.sessionID,
+            reasoning: .providerDefault,
+            debug: .describe
+        )
+        session.debug?.vision.isLoading = true
+        session.debug?.vision.text = ""
+        session.debug?.vision.error = nil
+        session.debug?.vision.server = nil
+        visionTask?.cancel()
+        visionTask = Task { [weak self] in
+            guard let self else { return }
+            let responseHeaders = DebugHeaders()
+            var text = ""
+            var publishedAt = ContinuousClock.now
+            do {
+                for try await chunk in provider.stream(request, onResponse: { response in
+                    responseHeaders.set(DebugServer(response: response))
+                }) {
+                    text += chunk
+                    if publishedAt.duration(to: .now) >= .milliseconds(80) {
+                        session.debug?.vision.text = text
+                        publishedAt = .now
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                session.debug?.vision.text = text
+            } catch {
+                guard !Task.isCancelled else { return }
+                session.debug?.vision.error = (error as? LLMError)?.localizedMessage ?? error.localizedDescription
+            }
+            guard !Task.isCancelled else { return }
+            session.debug?.vision.server = responseHeaders.server
+            session.debug?.vision.isLoading = false
+        }
+    }
+
+    /// Waits for a screenshot still being taken, up to `PromptTurn.screenshotWait`. Returns false
+    /// when it was not ready in time.
+    private func waitForScreenshot() async -> Bool {
+        let deadline = ContinuousClock.now + PromptTurn.screenshotWait
+        while screenshotPending {
+            guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+        return true
+    }
+
+    // MARK: Dev trace
+
+    private static func millis(since date: Date) -> Int {
+        Int(Date().timeIntervalSince(date) * 1000)
+    }
+
+    private static func openLine(settings: FeatherCore.Settings, sessionID: String) -> String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        return "version=\(version) connection=\(settings.connection.rawValue) model=\(DebugTrace.quote(settings.model)) host=\(DebugTrace.quote(baseHost(settings))) session=\(sessionID)"
+    }
+
+    private static func baseHost(_ settings: FeatherCore.Settings) -> String {
+        let url: String
+        switch settings.connection {
+        case .openCodeGo: url = OpenCodeGoProvider.defaultBaseURL
+        case .openAI: url = OpenAIProvider.defaultBaseURL
+        case .claude: url = ClaudeProvider.defaultBaseURL
+        case .featherPlus: url = settings.plusBaseURL
+        }
+        return DebugTrace.host(url)
+    }
+
+    private static func captureLine(_ context: ScreenContext, elapsed: TimeInterval) -> String {
+        let app = context.appName ?? ""
+        let title = context.windowTitle ?? ""
+        return "app=\(DebugTrace.quote(app)) title=\(DebugTrace.quote(title)) app_chars=\(DebugTrace.characters(app)) title_chars=\(DebugTrace.characters(title)) selection_chars=\(DebugTrace.characters(context.selectedText ?? "")) field_chars=\(DebugTrace.characters(context.focusedText ?? "")) window_chars=\(DebugTrace.characters(context.windowText ?? "")) image=\(imageLine(context.screenshotJPEG)) ms=\(Int(elapsed * 1000))"
+    }
+
+    private static func imageLine(_ image: Data?) -> String {
+        guard let image else { return "none" }
+        guard let size = jpegDimensions(image) else { return "?x? \(image.count)B" }
+        return "\(size.width)x\(size.height) \(image.count)B"
+    }
+
+    private static func requestLine(_ request: GenerationRequest) -> String {
+        let reasoning = request.reasoning == .minimal ? "minimal" : "providerDefault"
+        return "turns=\(request.turns.count) first_chars=\(DebugTrace.characters(request.turns.first?.text ?? "")) max_tokens=\(request.maxTokens) reasoning=\(reasoning) image=\(request.imageJPEG != nil)"
+    }
+
+    private static func replyLine(_ reply: AssistantReply) -> String {
+        let shown = !reply.suggestion.isEmpty ? "suggestion" : (!reply.answer.isEmpty ? "answer" : "none")
+        return "shown=\(shown) answer=\(DebugTrace.quote(reply.answer)) suggestion=\(DebugTrace.quote(reply.suggestion))"
+    }
+
+    private static func serverLine(_ server: DebugServer) -> String {
+        "provider=\(server.provider ?? "") model=\(server.model ?? "") image=\(server.image ?? "") image_bytes=\(server.imageBytes.map(String.init) ?? "") attempts=\(server.attempts.joined(separator: ","))"
     }
 
     private func logTiming(outcome: String, firstTextAfter: Duration?, total: Duration) {
@@ -585,7 +882,8 @@ final class PromptController: NSObject, NSWindowDelegate {
             String(format: "%.2fs", Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18)
         }
         let firstText = firstTextAfter.map(seconds) ?? "none"
-        Self.timingLogger.notice("generation \(outcome, privacy: .public): first_text=\(firstText, privacy: .public) total=\(seconds(total), privacy: .public)")
+        let screenshot = session.screenshotSkipped ? "skipped" : "ok"
+        Self.timingLogger.notice("generation \(outcome, privacy: .public): first_text=\(firstText, privacy: .public) total=\(seconds(total), privacy: .public) screenshot=\(screenshot, privacy: .public)")
     }
 
     private func insert() {
@@ -605,11 +903,9 @@ final class PromptController: NSObject, NSWindowDelegate {
         switch route {
         case .paste:
             let app = targetApp
-            let appName = session.insertTarget
             close()
             Task {
                 await TextInserter.paste(text, into: app)
-                confirmInsert(into: appName)
             }
         case .copyWithoutTarget:
             TextInserter.copy(text)
@@ -655,30 +951,6 @@ final class PromptController: NSObject, NSWindowDelegate {
             guard let self, !Task.isCancelled, session.notice == notice else { return }
             session.notice = nil
         }
-    }
-
-    /// Shows where the reply went without taking the keyboard back from the target app.
-    private func confirmInsert(into appName: String?) {
-        guard !panel.isVisible, !isPresenting else { return }
-        session.confirmation = appName.map {
-            String(format: String(localized: "Pasted into %@", bundle: .app), locale: .current, $0)
-        } ?? String(localized: "Pasted", bundle: .app)
-        panel.alphaValue = 1
-        panel.orderFrontRegardless()
-        announce(session.confirmation ?? "")
-        confirmationTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(1400))
-            guard let self, !Task.isCancelled else { return }
-            dismissConfirmation()
-        }
-    }
-
-    private func dismissConfirmation() {
-        confirmationTask?.cancel()
-        confirmationTask = nil
-        guard session.confirmation != nil else { return }
-        session.confirmation = nil
-        panel.orderOut(nil)
     }
 
     /// VoiceOver reads status changes the panel shows only visually.
@@ -751,7 +1023,7 @@ final class PromptController: NSObject, NSWindowDelegate {
     // MARK: NSWindowDelegate
 
     func windowDidResignKey(_ notification: Notification) {
-        if panel.isVisible, session.confirmation == nil { suspendForRecapture() }
+        if panel.isVisible { suspendForRecapture() }
     }
 
     func windowDidMove(_ notification: Notification) {

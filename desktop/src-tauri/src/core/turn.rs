@@ -8,6 +8,10 @@ pub const COPIED_NOTICE_DURATION: std::time::Duration = std::time::Duration::fro
 /// How long a panel hidden by the shortcut or a click elsewhere can be picked up again.
 pub const RESUME_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// How long a submitted prompt waits for the window screenshot after the text capture. A
+/// screenshot that is not ready by then is left out of that request, which goes with text only.
+pub const SCREENSHOT_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Submission {
     Generate(String),

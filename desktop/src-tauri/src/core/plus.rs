@@ -120,6 +120,8 @@ pub struct PlusAccount {
     pub usage: Vec<Usage>,
     /// When the current quota period resets, as an ISO 8601 date.
     pub period_end: Option<String>,
+    /// Whether the address is in the server's `ADMIN_EMAILS`. Only admins can turn on debug mode.
+    pub admin: bool,
 }
 
 pub fn decode_account(body: &[u8]) -> Result<PlusAccount, LlmError> {
@@ -141,7 +143,9 @@ pub fn decode_account(body: &[u8]) -> Result<PlusAccount, LlmError> {
         .take(1)
         .collect();
     let period_end = json.get("period_end").and_then(Value::as_str).map(str::to_owned);
-    Ok(PlusAccount { email, plan, usage, period_end })
+    // A server that predates debug mode sends no `admin`, which means no.
+    let admin = json.get("admin").and_then(Value::as_bool).unwrap_or(false);
+    Ok(PlusAccount { email, plan, usage, period_end, admin })
 }
 
 #[cfg(test)]
@@ -188,6 +192,14 @@ mod tests {
         let unknown = decode_account(br#"{"email":"a@b.c","plan":"enterprise","usage":[{"used":"x"}]}"#).unwrap();
         assert_eq!(unknown.plan, None);
         assert!(unknown.usage.is_empty());
+    }
+
+    #[test]
+    fn decodes_whether_the_account_is_an_admin() {
+        assert!(decode_account(br#"{"email":"a@b.c","admin":true}"#).unwrap().admin);
+        // A server that predates debug mode, or an account that isn't an admin, sends no flag.
+        assert!(!decode_account(br#"{"email":"a@b.c"}"#).unwrap().admin);
+        assert!(!decode_account(br#"{"email":"a@b.c","admin":false}"#).unwrap().admin);
     }
 
     #[test]

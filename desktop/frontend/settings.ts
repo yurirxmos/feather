@@ -15,7 +15,10 @@ import claudeLogo from "../../Sources/Feather/ProviderLogos/claude_logo.png";
 const CLAUDE_FALLBACK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 
 type Connection = "openCodeGo" | "openAI" | "claude" | "featherPlus";
-type Section = "general" | "replies" | "connection" | "system";
+type Section = "general" | "replies" | "skills" | "connection" | "system";
+/** A skill from Settings > Skills; the default one is `humanize` and cannot be removed. */
+type Skill = { id: string; name: string; instructions: string; enabled: boolean };
+const DEFAULT_SKILL_ID = "humanize";
 /** The providers set up by pasting an API key. */
 type KeyProvider = "openCodeGo" | "openAI" | "claude";
 
@@ -38,8 +41,11 @@ type Settings = {
   replyTone: string;
   replyLength: string;
   replyLanguage: string;
+  skills: Skill[];
   plusEnabled: boolean;
   plusProviderEnabled: boolean;
+  /** Whether the panel shows its Debug section; only an admin's account can turn it on. */
+  debugEnabled: boolean;
   hotkeyRegistered: boolean;
   launchAtLogin: boolean;
   onboardingCompleted: boolean | null;
@@ -47,7 +53,7 @@ type Settings = {
 
 type Credentials = { apiKey: string | null; claudeApiKey: string | null; openaiApiKey: string | null; plusSignedIn: boolean };
 /** Usage is model cost in micro-dollars; it is shown as `percentUsed`, never as money. */
-type PlusAccount = { email: string; plan: "monthly" | "yearly" | null; usage: { used: number; limit: number; percentUsed: number }[]; periodEnd: string | null };
+type PlusAccount = { email: string; plan: "monthly" | "yearly" | null; usage: { used: number; limit: number; percentUsed: number }[]; periodEnd: string | null; admin: boolean };
 type Capability = { id: string; available: boolean };
 
 const CANCELLED = "cancelled";
@@ -108,6 +114,9 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   // Set when a Feather Plus account signs in, until its plan is known: then Settings asks once
   // whether to reply with Feather Plus, as the macOS app's `UseFeatherPlusAlert`.
   let offerFeatherPlus = false;
+  /** The skill text open in the editor. A new skill has an id no skill uses yet. */
+  let skillDraft: { id: string; name: string; instructions: string } | null = null;
+  let skillsError: string | null = null;
 
   const sidebar = h("nav", { class: "sidebar", "aria-label": t("Feather Settings") });
   const detail = h("main", { class: "detail" });
@@ -133,11 +142,11 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   function sections(): Section[] {
-    return ["general", "replies", "connection", "system"];
+    return ["general", "replies", "skills", "connection", "system"];
   }
 
   function title(item: Section): string {
-    return { general: t("General"), replies: t("Replies"), connection: t("Connection"), system: t("System") }[item];
+    return { general: t("General"), replies: t("Replies"), skills: t("Skills"), connection: t("Connection"), system: t("System") }[item];
   }
 
   /** Until the account has a Feather Plus plan, the sidebar offers Upgrade. */
@@ -193,7 +202,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       ),
     );
 
-    const views: Record<Section, () => HTMLElement[]> = { general, replies, connection, system };
+    const views: Record<Section, () => HTMLElement[]> = { general, replies, skills, connection, system };
     detail.replaceChildren(h("h1", {}, title(section)), ...views[section]());
   }
 
@@ -216,6 +225,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     });
     return [
       ...(settings.plusEnabled ? [account()] : []),
+      ...(plusAccount?.admin ? [debugGroup()] : []),
       group(t("Shortcut"), [row(t("Open Feather"), hotkey)], shortcutNote()),
       group(t("Startup"), [
         h(
@@ -296,6 +306,110 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       replyStyle(),
       ...(settings.plusEnabled ? [replySync()] : []),
     ];
+  }
+
+  // MARK: Skills
+
+  /** Skills are instructions added to every reply, switched on or off, mirroring the macOS app's Skills. */
+  function skills(): HTMLElement[] {
+    const rows = settings.skills.map((skill) => skillRow(skill));
+    const editor = skillDraft ? [skillEditor(skillDraft)] : [];
+    const actions = h(
+      "div",
+      { class: "row" },
+      h("button", { type: "button", onclick: openNewSkill }, t("Add")),
+      h("button", { type: "button", onclick: () => void changeSkills(() => invoke<Skill[]>("restore_default_skill")).then(render) }, t("Restore default")),
+    );
+    return [
+      group(null, [...rows, ...editor, actions], footnote(t("On skills apply to every reply."))),
+      ...(skillsError ? [error(skillsError)] : []),
+    ];
+  }
+
+  function skillRow(skill: Skill): HTMLElement {
+    const toggleId = `skill-toggle-${skill.id}`;
+    const toggle = h("input", {
+      type: "checkbox",
+      id: toggleId,
+      "aria-label": skill.name,
+      checked: skill.enabled,
+      onchange: (event) => {
+        const enabled = (event.target as HTMLInputElement).checked;
+        void changeSkills(() => invoke<Skill[]>("save_skills", { skills: settings.skills.map((item) => (item.id === skill.id ? { ...item, enabled } : item)) })).then(render);
+      },
+    });
+    const edit = h("button", {
+      type: "button",
+      onclick: () => {
+        skillDraft = { id: skill.id, name: skill.name, instructions: skill.instructions };
+        skillsError = null;
+        render();
+      },
+    }, t("Edit"));
+    const remove =
+      skill.id === DEFAULT_SKILL_ID
+        ? null
+        : h("button", { type: "button", onclick: () => void changeSkills(() => invoke<Skill[]>("save_skills", { skills: settings.skills.filter((item) => item.id !== skill.id) })).then(render) }, t("Remove"));
+    return h(
+      "div",
+      { class: "row skill" },
+      h("label", { class: "label", for: toggleId }, skillGlyph(skill), h("span", { class: "skill-name" }, skill.name)),
+      h("div", { class: "row-actions inline" }, edit, remove, toggle),
+    );
+  }
+
+  /** A glyph for the skill row, so the list is not just names. */
+  function skillGlyph(skill: Skill): HTMLElement {
+    return h("span", { class: "skill-glyph", "aria-hidden": "true" }, skill.id === DEFAULT_SKILL_ID ? "✦" : "✎");
+  }
+
+  function skillEditor(draft: { id: string; name: string; instructions: string }): HTMLElement {
+    const name = h("input", { type: "text", "aria-label": t("Skill name"), placeholder: t("Skill name"), oninput: (event) => (draft.name = (event.target as HTMLInputElement).value) });
+    name.value = draft.name;
+    const instructions = h("textarea", {
+      rows: "4",
+      "aria-label": t("Instructions"),
+      placeholder: t("For example: Keep replies under three sentences."),
+      oninput: (event) => (draft.instructions = (event.target as HTMLTextAreaElement).value),
+    });
+    instructions.value = draft.instructions;
+    const cancel = h("button", {
+      type: "button",
+      onclick: () => {
+        skillDraft = null;
+        skillsError = null;
+        render();
+      },
+    }, t("Cancel"));
+    const save = h("button", { type: "button", class: "primary", onclick: () => void saveSkillDraft(draft) }, t("Save"));
+    return h("div", { class: "skill-editor" }, name, instructions, h("div", { class: "row-actions inline" }, cancel, save));
+  }
+
+  function openNewSkill(): void {
+    skillDraft = { id: `skill-${Date.now().toString(36)}`, name: "", instructions: "" };
+    skillsError = null;
+    render();
+  }
+
+  async function saveSkillDraft(draft: { id: string; name: string; instructions: string }): Promise<void> {
+    const exists = settings.skills.some((skill) => skill.id === draft.id);
+    const next = exists
+      ? settings.skills.map((skill) => (skill.id === draft.id ? { ...skill, name: draft.name.trim(), instructions: draft.instructions.trim() } : skill))
+      : [...settings.skills, { id: draft.id, name: draft.name.trim(), instructions: draft.instructions.trim(), enabled: true }];
+    if (await changeSkills(() => invoke<Skill[]>("save_skills", { skills: next }))) skillDraft = null;
+    render();
+  }
+
+  /** Runs a change to the skills and keeps the list Rust returns. A refusal is shown under the list. */
+  async function changeSkills(change: () => Promise<Skill[]>): Promise<boolean> {
+    try {
+      settings.skills = await change();
+      skillsError = null;
+      return true;
+    } catch (failure) {
+      skillsError = t(String(failure));
+      return false;
+    }
   }
 
   /**
@@ -777,6 +891,32 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
 
   // MARK: Account
 
+  /** The panel's Debug section, for admins only. Only this switch is stored. */
+  function debugGroup(): HTMLElement {
+    const toggle = h("input", {
+      type: "checkbox",
+      id: "debug-enabled",
+      checked: settings.debugEnabled,
+      onchange: (event) => void set("debugEnabled", (event.target as HTMLInputElement).checked),
+    });
+    return group(
+      t("Debug"),
+      [
+        h(
+          "label",
+          { class: "row toggle", for: "debug-enabled" },
+          h(
+            "span",
+            { class: "label" },
+            t("Show debug details in the panel"),
+            h("small", {}, t("Shows the context and screenshot sent, and what the server did with them, below each reply. Nothing is saved or logged.")),
+          ),
+          toggle,
+        ),
+      ],
+    );
+  }
+
   /** Who is signed in, with the plan under the address and the actions as icons, like the provider rows. */
   function profileRow(account: PlusAccount | null): HTMLElement {
     const plan = account?.plan ? badge(account.plan === "yearly" ? t("Feather Plus · Yearly") : t("Feather Plus · Monthly")) : account ? h("span", { class: "secondary" }, t("Free account")) : h("span");
@@ -1081,7 +1221,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
 }
 
 function sectionGlyph(section: Section): Node {
-  return document.createTextNode({ general: "⚙", replies: "❝", connection: "⇄", system: "⛨" }[section]);
+  return document.createTextNode({ general: "⚙", replies: "❝", skills: "✦", connection: "⇄", system: "⛨" }[section]);
 }
 
 function group(title: string | null, rows: HTMLElement[], foot: HTMLElement | null = null): HTMLElement {

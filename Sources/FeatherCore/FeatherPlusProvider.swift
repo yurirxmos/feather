@@ -22,12 +22,16 @@ public struct FeatherPlusProvider: LLMProvider {
     public func makeURLRequest(for request: GenerationRequest) throws -> URLRequest {
         guard !token.isEmpty else { throw LLMError.missingAPIKey }
         guard !request.model.isEmpty else { throw LLMError.missingModel }
-        return try ProviderTransport.request(
+        var urlRequest = try ProviderTransport.request(
             endpoint: .endpoint(base: baseURL, path: "/v1/chat/completions"),
             token: token,
             sessionHeader: nil,
             body: OpenCodeGoProvider(apiKey: token, baseURL: baseURL).body(for: request)
         )
+        // The proxy decides whether this account may debug, and answers with metadata headers
+        // instead of content. Other providers have no debug headers to read.
+        if let debug = request.debug { urlRequest.setValue(debug.rawValue, forHTTPHeaderField: "X-Feather-Debug") }
+        return urlRequest
     }
 
     /// Reasoning controls are model specific, and the client does not know the real model, so

@@ -30,6 +30,19 @@ final class FeatherPlusProviderTests: XCTestCase {
         XCTAssertNotNil(messages[1]["content"] as? [[String: Any]], "the screenshot is attached")
     }
 
+    func testDebugModeAsksTheProxyForMetadataOnlyWhenEnabled() throws {
+        let provider = FeatherPlusProvider(token: "t")
+        XCTAssertNil(try provider.makeURLRequest(for: request()).value(forHTTPHeaderField: "X-Feather-Debug"))
+
+        var metadata = request()
+        metadata.debug = .metadata
+        XCTAssertEqual(try provider.makeURLRequest(for: metadata).value(forHTTPHeaderField: "X-Feather-Debug"), "1")
+
+        var describe = request()
+        describe.debug = .describe
+        XCTAssertEqual(try provider.makeURLRequest(for: describe).value(forHTTPHeaderField: "X-Feather-Debug"), "describe")
+    }
+
     func testLeavesReasoningToTheServer() {
         XCTAssertFalse(FeatherPlusProvider(token: "t").controlsReasoning)
     }

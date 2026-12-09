@@ -39,6 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
+            eprintln!("debug-local bypass: {}", std::env::var_os("FEATHER_DEBUG_LOCAL").is_some());
             app.manage(SettingsStore::load(settings_path));
             // The ChatGPT account sign-in became an OpenAI API key.
             credentials::delete_legacy_chatgpt_session();
@@ -60,7 +61,7 @@ pub fn run() {
         .on_window_event(|window, event| match (window.label(), event) {
             (PANEL_LABEL, WindowEvent::Focused(false)) => {
                 let controller = window.state::<PromptController>();
-                if window.is_visible().unwrap_or(false) && !controller.is_confirming() {
+                if window.is_visible().unwrap_or(false) {
                     controller.suspend_for_recapture();
                 }
             }
@@ -75,6 +76,9 @@ pub fn run() {
             commands::app_info,
             commands::get_settings,
             commands::set_setting,
+            commands::list_skills,
+            commands::save_skills,
+            commands::restore_default_skill,
             commands::credential_status,
             commands::save_api_key,
             commands::delete_api_key,
@@ -101,6 +105,8 @@ pub fn run() {
             commands::prompt_submit,
             commands::prompt_regenerate,
             commands::prompt_cancel_generation,
+            commands::prompt_describe_image,
+            commands::prompt_debug_image,
             commands::prompt_copy,
             commands::prompt_new_conversation,
             commands::prompt_toggle_option,
@@ -108,6 +114,7 @@ pub fn run() {
             commands::prompt_insert,
             commands::prompt_open_settings,
             commands::panel_resize,
+            commands::panel_headroom,
         ])
         .build(tauri::generate_context!())
         .expect("Feather failed to start")

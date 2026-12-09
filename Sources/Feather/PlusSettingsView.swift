@@ -20,8 +20,38 @@ struct PlusSettingsView: View {
     @State private var switchingAccounts = false
     @AppStorage(offerFeatherPlusKey) private var offerFeatherPlus = false
     @State private var isAskingToUsePlus = false
+    /// The Debug section in the panel, for admins only. Only this switch is stored.
+    @AppStorage(SettingsKey.debugEnabled) private var debugEnabled = false
 
     var body: some View {
+        Group {
+            accountSection
+            if account?.admin == true {
+                debugSection
+            }
+        }
+        .onAppear {
+            token = credentialStore.plusToken()
+            loadAccount()
+        }
+        .onChange(of: account) { _, value in
+            hasPlan = value?.plan != nil
+            // Debug mode belongs to an admin's account; leaving it on for another one would be
+            // misleading, and the proxy would ignore it anyway.
+            if value?.admin == false { debugEnabled = false }
+        }
+        // Plans change in the browser (checkout, the portal), so refresh on returning to the app.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loadAccount()
+        }
+        .onDisappear {
+            // Leaving the pane abandons a pending browser sign-in and frees its port.
+            signInTask?.cancel()
+        }
+        .modifier(UseFeatherPlusAlert(isPresented: $isAskingToUsePlus, current: connection, accept: useFeatherPlus))
+    }
+
+    private var accountSection: some View {
         Section {
             if token == nil {
                 signedOutRow
@@ -39,22 +69,23 @@ struct PlusSettingsView: View {
             footer
                 .sectionFooter()
         }
-        .onAppear {
-            token = credentialStore.plusToken()
-            loadAccount()
+    }
+
+    /// Shown only while the signed-in account is an admin. The panel keeps the debug details in
+    /// memory and shows them below the reply.
+    private var debugSection: some View {
+        Section {
+            Toggle(isOn: $debugEnabled) {
+                Text("Show debug details in the panel", bundle: .app)
+            }
+            .toggleStyle(.switch)
+            .pointingHandCursor()
+        } header: {
+            Text("Debug", bundle: .app)
+        } footer: {
+            Text("Shows the context and screenshot sent, and what the server did with them, below each reply. Nothing is saved or logged.", bundle: .app)
+                .sectionFooter()
         }
-        .onChange(of: account) { _, value in
-            hasPlan = value?.plan != nil
-        }
-        // Plans change in the browser (checkout, the portal), so refresh on returning to the app.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            loadAccount()
-        }
-        .onDisappear {
-            // Leaving the pane abandons a pending browser sign-in and frees its port.
-            signInTask?.cancel()
-        }
-        .modifier(UseFeatherPlusAlert(isPresented: $isAskingToUsePlus, current: connection, accept: useFeatherPlus))
     }
 
     // MARK: - Signed out
@@ -233,6 +264,7 @@ struct PlusSettingsView: View {
 
     private func signOut() {
         switchingAccounts = connection == .featherPlus
+        debugEnabled = false
         PlusAuth.signOut(store: credentialStore)
         token = nil
         account = nil

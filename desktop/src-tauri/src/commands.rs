@@ -17,6 +17,7 @@ use crate::controller::{PanelState, PromptController};
 use crate::core::feedback::{self, Outcome};
 use crate::core::plus::PlusAccount;
 use crate::core::recent::Direction;
+use crate::core::skills::{self, Skill};
 use crate::credentials;
 use crate::i18n;
 use crate::platform::{self, Capability};
@@ -118,6 +119,27 @@ pub fn set_setting(app: AppHandle, store: State<'_, SettingsStore>, name: String
         let _ = app.emit("settings-changed", ());
     }
     Ok(settings_view(&app, settings))
+}
+
+#[tauri::command]
+pub fn list_skills(store: State<'_, SettingsStore>) -> Vec<Skill> {
+    store.current().skills
+}
+
+/// Saves the whole list, which covers switching a skill on or off, editing, adding, and removing.
+/// The default skill cannot be removed.
+#[tauri::command]
+pub fn save_skills(app: AppHandle, store: State<'_, SettingsStore>, skills: Vec<Skill>) -> Result<Vec<Skill>, String> {
+    let settings = store.set_skills(skills)?;
+    let _ = app.emit("settings-changed", ());
+    Ok(settings.skills)
+}
+
+/// Puts the default skill's original text back, keeping whether it is on.
+#[tauri::command]
+pub fn restore_default_skill(app: AppHandle, store: State<'_, SettingsStore>) -> Result<Vec<Skill>, String> {
+    let restored = skills::with_default_restored(&store.current().skills);
+    save_skills(app, store, restored)
 }
 
 #[derive(Serialize)]
@@ -296,11 +318,37 @@ pub struct PlusAccountError {
 
 #[tauri::command]
 pub async fn plus_account(app: AppHandle, store: State<'_, SettingsStore>) -> Result<Option<PlusAccount>, PlusAccountError> {
-    let Some(token) = credentials::plus_token() else { return Ok(None) };
+    let Some(token) = credentials::plus_token() else {
+        eprintln!("plus-account: sem token");
+        return Ok(None);
+    };
     match auth::plus::account(&store.current().plus_base_url, &token).await {
-        Ok(account) => Ok(Some(account)),
+        Ok(mut account) => {
+            // Local testing only: while the deployed proxy does not answer `admin` yet, a build run
+            // with FEATHER_DEBUG_LOCAL=1 or with a `debug-local` file in the config folder treats
+            // the signed-in account as an admin here. The proxy still checks the admin itself, so
+            // nothing is relaxed on the server.
+            let local = std::env::var_os("FEATHER_DEBUG_LOCAL").is_some()
+                || app
+                    .path()
+                    .app_config_dir()
+                    .map(|dir| dir.join("debug-local").exists())
+                    .unwrap_or(false);
+            if local {
+                account.admin = true;
+            }
+            eprintln!("plus-account: ok admin={} local={local}", account.admin);
+            // Debug mode belongs to an admin's account; leaving it on for another one would be
+            // misleading, and the proxy would ignore it anyway.
+            if !account.admin && store.flag(key::DEBUG_ENABLED) == Some(true) {
+                let _ = store.set_flag(key::DEBUG_ENABLED, false);
+                let _ = app.emit("settings-changed", ());
+            }
+            Ok(Some(account))
+        }
         Err(error) => {
             let unauthorized = error == auth::plus::PlusError::Unauthorized;
+            eprintln!("plus-account: erro unauthorized={unauthorized}");
             if unauthorized {
                 credentials::delete_plus_token();
                 credentials_changed(&app, &store, None);
@@ -313,9 +361,11 @@ pub async fn plus_account(app: AppHandle, store: State<'_, SettingsStore>) -> Re
 #[tauri::command]
 pub fn plus_sign_out(app: AppHandle, store: State<'_, SettingsStore>) -> CredentialStatus {
     SWITCHING_PLUS_ACCOUNTS.store(store.current().connection == Connection::FeatherPlus, Ordering::Relaxed);
+    let _ = store.set_flag(key::DEBUG_ENABLED, false);
     auth::plus::sign_out(&store.current().plus_base_url);
     reply_sync::signed_out(&app);
     credentials_changed(&app, &store, None);
+    let _ = app.emit("settings-changed", ());
     credential_status()
 }
 
@@ -411,6 +461,18 @@ pub fn prompt_cancel_generation(controller: State<'_, PromptController>) {
 }
 
 #[tauri::command]
+pub fn prompt_describe_image(controller: State<'_, PromptController>) {
+    controller.describe_image();
+}
+
+/// The screenshot the debug request sent, as a data URL for the panel's in-memory thumbnail.
+#[tauri::command]
+pub fn prompt_debug_image(controller: State<'_, PromptController>) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    controller.debug_image().map(|jpeg| format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)))
+}
+
+#[tauri::command]
 pub fn prompt_new_conversation(controller: State<'_, PromptController>) {
     controller.start_new_conversation();
 }
@@ -444,4 +506,9 @@ pub fn prompt_open_settings(controller: State<'_, PromptController>) {
 #[tauri::command]
 pub fn panel_resize(controller: State<'_, PromptController>, height: f64) {
     controller.resize_panel(height);
+}
+
+#[tauri::command]
+pub fn panel_headroom(controller: State<'_, PromptController>, open: bool) {
+    controller.set_panel_headroom(open);
 }

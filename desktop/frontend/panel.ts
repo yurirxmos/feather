@@ -14,6 +14,41 @@ type ContextOptions = {
   includeWindow: boolean;
 };
 
+type DebugDetail =
+  | { kind: "characters"; count: number; cut: boolean; partial: boolean }
+  | { kind: "image"; bytes: number; width: number | null; height: number | null }
+  | { kind: "notReady" };
+
+type DebugField = {
+  kind: "app" | "windowTitle" | "selectedText" | "focusedText" | "windowText" | "screenshot";
+  state: "included" | "empty" | "off";
+  detail: DebugDetail | null;
+};
+
+/** Metadata only: which provider answered, whether the image was forwarded, and what was tried. */
+type DebugServer = {
+  provider: string | null;
+  model: string | null;
+  image: string | null;
+  imageBytes: number | null;
+  attempts: string[];
+};
+
+/** The admin Debug section, kept in Rust's session and discarded when the panel closes. */
+type DebugInfo = {
+  fields: DebugField[];
+  context: string;
+  systemPrompt: string;
+  imageBytes: number | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  imageLate: boolean;
+  server: DebugServer | null;
+  error: string | null;
+  echo: { firstSimilarity: number; retrySimilarity: number | null; keptFirst: boolean } | null;
+  vision: { loading: boolean; text: string; error: string | null; server: DebugServer | null };
+};
+
 type PanelState = {
   appName: string | null;
   selectedPreview: string | null;
@@ -35,8 +70,6 @@ type PanelState = {
   notice: string | null;
   /** Whether `notice` reports something done, such as a copy, rather than something to review. */
   noticeIsSuccess: boolean;
-  /** Shown alone, briefly, after a reply was pasted. */
-  confirmation: string | null;
   /** No provider is connected yet, so the panel only offers to open Settings. */
   needsSetup: boolean;
   /** The app Insert pastes into. */
@@ -52,6 +85,10 @@ type PanelState = {
   browsing: { position: number; count: number; instruction: string } | null;
   /** The last instruction was a question on a connection that only assists typing. */
   suggestsPlus: boolean;
+  /** The admin Debug section; null unless an admin turned it on. */
+  debug: DebugInfo | null;
+  /** Whether the panel can fetch the screenshot the debug section shows. */
+  hasDebugImage: boolean;
 };
 
 /** "12s" under a minute, then "1m 5s", then "1h 2m", like `ElapsedTime` in the macOS app. */
@@ -64,6 +101,18 @@ export function elapsed(seconds: number): string {
   return `${total}s`;
 }
 
+/** A piece of context the reply can be written from, which the user can leave out of this request. */
+type ContextSource = { option: string; isOn: boolean; title: string; hint: string };
+
+function contextRow(isOn: boolean, title: string, detail: string): HTMLElement {
+  return h(
+    "div",
+    { class: isOn ? "context-row" : "context-row off" },
+    h("span", { class: "context-mark", "aria-hidden": "true" }, isOn ? "✓" : "–"),
+    h("div", {}, h("p", { class: "context-name" }, title), h("p", { class: "context-detail" }, detail)),
+  );
+}
+
 export async function startPanel(root: HTMLElement): Promise<void> {
   document.body.classList.add("panel-body");
 
@@ -72,6 +121,30 @@ export async function startPanel(root: HTMLElement): Promise<void> {
   const content = h("div", { class: "panel-content" });
   const inputRow = h("div", { class: "input-row" }, icon, field);
   const footer = h("div", { class: "panel-footer" });
+  // A floating card over the panel, like a shadcn popover: it opens after a short pause on the
+  // context summary and stays open while the pointer or focus is on it or on the card itself. The
+  // window already has room above the panel, so opening it never resizes the window.
+  const contextCard = h("div", { class: "context-card" });
+  let contextTimer: number | undefined;
+  const setContextCard = (open: boolean) => {
+    window.clearTimeout(contextTimer);
+    contextTimer = window.setTimeout(() => {
+      contextCard.dataset.open = String(open);
+    }, open ? 120 : 200);
+  };
+  const inContext = (node: EventTarget | null) => (node instanceof Element ? node.closest(".context-summary, .context-card") : null);
+  footer.addEventListener("pointerover", (event) => {
+    if (inContext(event.target)) setContextCard(true);
+  });
+  footer.addEventListener("pointerout", (event) => {
+    if (inContext(event.target) && !inContext(event.relatedTarget)) setContextCard(false);
+  });
+  footer.addEventListener("focusin", (event) => {
+    if (inContext(event.target)) setContextCard(true);
+  });
+  footer.addEventListener("focusout", (event) => {
+    if (inContext(event.target) && !inContext(event.relatedTarget)) setContextCard(false);
+  });
   // Status changes the panel shows only visually are read out from here. It stays in the page,
   // because screen readers only announce changes to a live region that already exists.
   const announcer = h("p", { class: "sr-only", "aria-live": "polite" });
@@ -86,6 +159,12 @@ export async function startPanel(root: HTMLElement): Promise<void> {
   let timer: number | undefined;
   let typingTimer: number | undefined;
   let hints = h("div", { class: "hints" });
+  // The Debug section starts collapsed; the thumbnail is fetched from Rust only while it is open,
+  // and kept here for the panel's lifetime only.
+  let debugOpen = false;
+  let systemPromptOpen = false;
+  let thumbnail: { context: string; src: string } | null = null;
+  let thumbnailPending: string | null = null;
 
   const autosize = () => {
     field.style.height = "auto";
@@ -128,15 +207,13 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     if (field.value.trim() !== "" && !state.isGenerating) {
       next.append(keyHint([returnKeyIcon()], hasResult() ? t("Refine") : t("Generate"), false, submit));
     } else if (canInsert()) {
-      const label = state.insertTarget ? t("Insert into {app}", { app: state.insertTarget }) : t("Insert");
-      next.append(keyHint([returnKeyIcon()], label, true, () => void invoke("prompt_insert")));
+      next.append(keyHint([returnKeyIcon()], t("Insert"), true, () => void invoke("prompt_insert")));
     } else if (canCopyAnswer()) {
       // Only an answer came back, so there is nothing to insert.
       next.append(keyHint([returnKeyIcon()], t("Copy"), true, () => void invoke("prompt_copy")));
     } else if (field.value === "" && !hasResult() && !state.browsing && state.recentCount > 0) {
       next.append(keyHint(["↑"], t("Recent"), false, () => void invoke("prompt_browse", { direction: "older" })));
     }
-    if (canInsert()) next.append(keyHint(["Ctrl", returnKeyIcon()], t("Copy"), false, () => void invoke("prompt_copy")));
     if (canInsert() || canCopyAnswer()) next.append(keyHint(["Ctrl R"], t("Retry"), false, () => void invoke("prompt_regenerate")));
     hints.replaceWith(next);
     hints = next;
@@ -152,18 +229,172 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     );
   };
 
-  const renderConfirmation = (text: string) => {
-    inputRow.hidden = true;
-    footer.replaceChildren();
-    const check = rowIcon("success");
-    check.classList.add("confirmation-icon");
-    content.replaceChildren(h("p", { class: "confirmation" }, check, h("span", {}, text)));
+  const debugFieldLabel = (kind: DebugField["kind"]): string => {
+    switch (kind) {
+      case "app":
+        return t("App");
+      case "windowTitle":
+        return t("Window title");
+      case "selectedText":
+        return t("Selected text");
+      case "focusedText":
+        return t("Focused field text");
+      case "windowText":
+        return t("Window text");
+      case "screenshot":
+        return t("Screenshot");
+    }
+  };
+
+  const formatBytes = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`);
+
+  const debugFieldValue = (field: DebugField, late: boolean): string => {
+    if (field.state === "off") return t("Off");
+    if (field.state === "empty") {
+      return field.detail?.kind === "notReady" ? t("Not ready when the request was sent") : t("Empty");
+    }
+    const detail = field.detail;
+    if (!detail) return t("Included");
+    switch (detail.kind) {
+      case "characters": {
+        const parts = [t("{count} characters", { count: detail.count })];
+        if (detail.cut) parts.push(t("cut to 8,000 characters"));
+        if (detail.partial) parts.push(t("partial window"));
+        return parts.join(" · ");
+      }
+      case "image": {
+        const size = detail.width !== null && detail.height !== null ? ` · ${detail.width}×${detail.height}` : "";
+        const notReady = late ? ` · ${t("Not ready when the request was sent")}` : "";
+        return `${formatBytes(detail.bytes)}${size}${notReady}`;
+      }
+      case "notReady":
+        return t("Included");
+    }
+  };
+
+  const debugImageDelivery = (image: string): string => {
+    if (image === "forwarded") return t("Forwarded");
+    if (image === "stripped") return t("Stripped: the model can't read images");
+    if (image === "none") return t("None");
+    return image;
+  };
+
+  const debugServerRows = (server: DebugServer): HTMLElement => {
+    const rows: HTMLElement[] = [];
+    const add = (label: string, value: string) =>
+      rows.push(h("p", { class: "debug-row" }, h("span", { class: "debug-label" }, label), h("span", { class: "debug-value" }, value)));
+    if (server.provider !== null) add(t("Provider"), server.provider);
+    if (server.model !== null) add(t("Model"), server.model);
+    if (server.image !== null) add(t("Image"), debugImageDelivery(server.image));
+    if (server.attempts.length > 0) add(t("Attempts"), server.attempts.join(", "));
+    return h("div", {}, ...rows);
+  };
+
+  /** Fetches the sent screenshot from Rust only while the section is open; kept in memory only. */
+  const loadThumbnail = (context: string) => {
+    if (!state.hasDebugImage) return;
+    if (thumbnail?.context === context || thumbnailPending === context) return;
+    thumbnailPending = context;
+    void invoke<string | null>("prompt_debug_image")
+      .then((src) => {
+        if (src) thumbnail = { context, src };
+      })
+      .finally(() => {
+        if (thumbnailPending === context) thumbnailPending = null;
+        render();
+      });
+  };
+
+  const debugSection = (debug: DebugInfo): HTMLElement => {
+    if (debugOpen) loadThumbnail(debug.context);
+    const fields = h(
+      "div",
+      { class: "debug-fields" },
+      ...debug.fields.map((field) =>
+        h(
+          "p",
+          { class: "debug-row" },
+          h("span", { class: "debug-label" }, debugFieldLabel(field.kind)),
+          h("span", { class: "debug-value" }, debugFieldValue(field, debug.imageLate)),
+        ),
+      ),
+    );
+    const preview =
+      thumbnail && thumbnail.context === debug.context
+        ? h("img", { class: "debug-image", src: thumbnail.src, alt: t("The screenshot sent with the request") })
+        : null;
+    const context = h("pre", { class: "debug-context" }, debug.context);
+    const systemPrompt = h(
+      "details",
+      {
+        class: "debug-system",
+        open: systemPromptOpen,
+        ontoggle: (event: Event) => {
+          systemPromptOpen = (event.target as HTMLDetailsElement).open;
+        },
+      },
+      h("summary", {}, t("System prompt")),
+      h("pre", { class: "debug-context" }, debug.systemPrompt),
+    );
+    const server = debug.server
+      ? debugServerRows(debug.server)
+      : h("p", { class: "caption" }, t("No debug headers: this provider doesn't report them, or this account isn't an admin."));
+    const error = debug.error ? h("p", { class: "error" }, debug.error) : null;
+    const echo = debug.echo
+      ? h(
+          "p",
+          { class: "caption" },
+          debug.echo.retrySimilarity === null
+            ? t("The first reply repeated the other person ({first}% similar), so Feather generated it again.", { first: debug.echo.firstSimilarity })
+            : t("The retry repeated the other person too ({retry}% similar), so Feather stopped instead of showing it.", { retry: debug.echo.retrySimilarity }),
+        )
+      : null;
+    const visionButton = h(
+      "button",
+      { type: "button", class: "small-button", disabled: debug.vision.loading || state.isGenerating, onclick: () => void invoke("prompt_describe_image") },
+      t("What does the AI see?"),
+    );
+    return h(
+      "details",
+      {
+        class: "debug",
+        open: debugOpen,
+        ontoggle: (event: Event) => {
+          debugOpen = (event.target as HTMLDetailsElement).open;
+          if (debugOpen) loadThumbnail(debug.context);
+        },
+      },
+      h("summary", {}, t("Debug")),
+      h(
+        "div",
+        { class: "debug-body" },
+        h("p", { class: "block-label" }, t("Context sent")),
+        fields,
+        preview,
+        context,
+        systemPrompt,
+        h("p", { class: "block-label" }, t("Server")),
+        server,
+        echo,
+        error,
+        h("div", { class: "debug-actions" }, visionButton, debug.vision.loading ? h("span", { class: "spinner", "aria-hidden": "true" }) : null),
+        debug.vision.error ? h("p", { class: "error" }, debug.vision.error) : null,
+        debug.vision.text ? h("p", { class: "debug-vision" }, debug.vision.text) : null,
+        debug.vision.server ? debugServerRows(debug.vision.server) : null,
+      ),
+    );
   };
 
   const render = () => {
     window.clearInterval(timer);
+    // The thumbnail belongs to one debug snapshot; it is never kept when the panel has none.
+    if (!state.debug) {
+      thumbnail = null;
+      thumbnailPending = null;
+      debugOpen = false;
+      systemPromptOpen = false;
+    }
     panel.classList.toggle("generating", state.isGenerating);
-    if (state.confirmation) return renderConfirmation(state.confirmation);
     if (state.needsSetup) return renderSetup();
     inputRow.hidden = false;
 
@@ -184,6 +415,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     if (answer) blocks.push(h("p", { class: "block-label" }, t("Answer")), h("p", { class: state.isGenerating ? "answer muted" : "answer" }, answer));
     if (answer && result) blocks.push(h("p", { class: "block-label" }, t("Suggested text")));
     if (result) blocks.push(responseBlock(result, state.isGenerating));
+    if (state.debug) blocks.push(debugSection(state.debug));
     content.replaceChildren(...blocks.filter((block): block is Node => block !== null));
 
     const below: Node[] = [];
@@ -223,29 +455,46 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       below.push(h("p", { class: "caption" }, t("To get answers to your questions while Feather writes, subscribe to Feather Plus.")));
     }
 
-    const chips = h("div", { class: "chips" });
-    if (state.focusIsInTextField) {
-      chips.append(h("span", { class: "field-badge", title: t("Feather opened while you were typing; Insert writes the reply in that field") }, t("Typing in a field")));
+    const sources: ContextSource[] = [];
+    if (state.appName) sources.push({ option: "app", isOn: state.options.includeApp, title: state.appName, hint: t("Feather knows which app you are in") });
+    if (state.selectedPreview !== null) {
+      sources.push({ option: "selection", isOn: state.options.includeSelection, title: t("Text selected"), hint: t("Feather sees the text you selected") });
     }
-    if (state.appName) chips.append(chip(state.appName, state.options.includeApp, "app", t("Feather knows which app you are in")));
-    if (state.selectedPreview !== null) chips.append(chip(t("Text selected"), state.options.includeSelection, "selection", t("Feather sees the text you selected")));
     if (state.hasWindowText) {
       // A window too large to read whole within the capture limits is read in part.
-      chips.append(
+      sources.push(
         state.windowTextWasTruncated
-          ? chip(t("Partial window"), state.options.includeWindowText, "windowText", t("This window is too large to read whole, so Feather read only part of it"))
-          : chip(t("Window"), state.options.includeWindowText, "windowText", t("Feather is reading the window you are in")),
+          ? { option: "windowText", isOn: state.options.includeWindowText, title: t("Partial window"), hint: t("This window is too large to read whole, so Feather read only part of it") }
+          : { option: "windowText", isOn: state.options.includeWindowText, title: t("Window"), hint: t("Feather is reading the window you are in") },
       );
     }
-    if (state.hasScreenshot) chips.append(chip(t("Screenshot"), state.options.includeWindow, "window", t("Feather sends a picture of the window with your request")));
-    if (state.captureCount > 1) {
+    if (state.hasScreenshot) {
+      sources.push({ option: "window", isOn: state.options.includeWindow, title: t("Screenshot"), hint: t("Feather sends a picture of the window with your request") });
+    }
+    const chips = h("div", { class: "chips" });
+    if (sources.length > 0) {
+      const on = sources.filter((source) => source.isOn);
+      const off = sources.filter((source) => !source.isOn);
+      contextCard.replaceChildren(
+        h("p", { class: "context-card-title" }, t("Sent with your request")),
+        ...on.map((source) => contextRow(true, source.title, source.hint)),
+        ...off.map((source) => contextRow(false, source.title, t("left out"))),
+        ...(state.focusIsInTextField
+          ? [h("p", { class: "context-card-note" }, t("Feather opened while you were typing; Insert writes the reply in that field"))]
+          : []),
+      );
       chips.append(
-        chipCaption(
-          t("{count} captures", { count: state.captureCount }),
-          t("You pressed the shortcut more than once in this app, so Feather combined what it read each time."),
+        h(
+          "span",
+          { class: "context-summary", tabindex: "0", "aria-label": `${t("Context")} ${on.length}/${sources.length}` },
+          t("Context"),
+          h("span", { class: "context-count" }, `${on.length}/${sources.length}`),
         ),
       );
+    } else {
+      chips.append(h("span", { class: "caption" }, t("No app context")));
     }
+    below.push(contextCard);
     if (state.isCapturing) {
       chips.append(
         h(
@@ -255,9 +504,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
           state.captureStatus === "capturingWindow" ? t("Capturing window…") : t("Reading window…"),
         ),
       );
-    }
-    if (!state.appName && state.selectedPreview === null && !state.hasWindowText) {
-      chips.append(h("span", { class: "caption" }, t("No app context")));
     }
 
     footer.replaceChildren(...below, h("div", { class: "footer-row" }, chips, hints));
@@ -275,7 +521,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     const unlocked = previous.captureStatus === "readingScreen" && state.captureStatus !== "readingScreen";
     if (state.focusToken !== focusToken || finished || unlocked) {
       focusToken = state.focusToken;
-      if (!state.needsSetup && !state.confirmation) field.focus();
+      if (!state.needsSetup) field.focus();
     }
     if (state.restoreToken !== restoreToken) {
       restoreToken = state.restoreToken;
@@ -287,7 +533,6 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     }
 
     if (state.errorMessage && state.errorMessage !== previous.errorMessage) announce(state.errorMessage);
-    else if (state.confirmation && state.confirmation !== previous.confirmation) announce(state.confirmation);
     else if (state.notice && state.notice !== previous.notice) announce(state.notice);
     else if (finished && (state.result || state.answer)) announce(t("Reply ready."));
   };
@@ -368,7 +613,6 @@ const EMPTY_STATE: PanelState = {
   errorMessage: null,
   notice: null,
   noticeIsSuccess: false,
-  confirmation: null,
   needsSetup: false,
   insertTarget: null,
   captureCount: 0,
@@ -379,6 +623,8 @@ const EMPTY_STATE: PanelState = {
   restoreToken: 0,
   browsing: null,
   suggestsPlus: false,
+  debug: null,
+  hasDebugImage: false,
 };
 
 function browsingCaption(browsing: NonNullable<PanelState["browsing"]>): HTMLElement {
@@ -397,27 +643,6 @@ function browsingCaption(browsing: NonNullable<PanelState["browsing"]>): HTMLEle
 
 function responseBlock(text: string, muted: boolean): HTMLElement {
   return h("div", { class: muted ? "response muted" : "response" }, text);
-}
-
-/** A context source the user can leave out of this request. */
-function chip(title: string, isOn: boolean, option: string, hint: string): HTMLElement {
-  return h(
-    "button",
-    {
-      class: isOn ? "chip" : "chip off",
-      type: "button",
-      title: hint,
-      "aria-pressed": String(isOn),
-      "aria-description": hint,
-      onclick: () => void invoke("prompt_toggle_option", { option }),
-    },
-    title,
-  );
-}
-
-/** Information next to the chips that cannot be switched off. */
-function chipCaption(title: string, hint: string): HTMLElement {
-  return h("span", { class: "chip-caption", title: hint, "aria-description": hint }, title);
 }
 
 function keyHint(keys: (string | Node)[], label: string, highlighted = false, action?: () => void): HTMLElement {
