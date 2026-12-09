@@ -680,27 +680,6 @@ final class PromptController: NSObject, NSWindowDelegate {
                 guard !Task.isCancelled else { return }
                 session.debug?.server = responseHeaders.server
                 let llmError = error as? LLMError
-                // A failed retry still has the first attempt to show.
-                if let first = replyGuard.firstAttempt {
-                    let reply = AssistantReply(parsing: first, mode: mode)
-                    session.result = reply.suggestion
-                    session.answer = reply.answer
-                    session.debug?.error = llmError?.localizedMessage ?? error.localizedDescription
-                    session.debug?.server = responseHeaders.server
-                    session.streamingResult = ""
-                    session.streamingAnswer = ""
-                    session.isGenerating = false
-                    session.turnBeforeGeneration = nil
-                    if !session.result.isEmpty || !session.answer.isEmpty {
-                        announce(String(localized: "Reply ready.", bundle: .app))
-                    }
-                    trace?.event(
-                        "failed",
-                        "outcome=echo_retry_failed total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(llmError?.localizedMessage ?? error.localizedDescription))"
-                    )
-                    logTiming(outcome: "echo_retry_failed", firstTextAfter: firstTextAfter, total: requestStartedAt.duration(to: .now))
-                    return
-                }
                 let partial = AssistantReply(parsing: text, mode: mode)
                 let hasText = !partial.suggestion.isEmpty || !partial.answer.isEmpty
                 if hasText, llmError == .timedOut || llmError == .stalled {

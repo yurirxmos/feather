@@ -240,7 +240,11 @@ public struct EchoGuard: Sendable {
 
     /// `raw` is the whole reply as it streamed; `suggestion` is the part that would be typed.
     public mutating func check(raw: String, suggestion: String) -> EchoVerdict {
-        guard let echo = EchoDetector.findEcho(reply: suggestion, messages: messages) else { return .accept }
+        guard let echo = EchoDetector.findEcho(reply: suggestion, messages: messages) else {
+            // A clean reply ends the retry: nothing of the first attempt may linger to be shown.
+            first = nil
+            return .accept
+        }
         if !retried {
             retried = true
             report = EchoReport(firstSimilarity: Self.percent(echo.similarity), retrySimilarity: nil, keptFirst: false)
