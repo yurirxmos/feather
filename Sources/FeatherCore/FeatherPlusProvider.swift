@@ -10,6 +10,20 @@ public struct FeatherPlusProvider: LLMProvider {
     /// Model names only Feather Plus used. `premium` was a tier that plans no longer have.
     private static let modelNames: Set<String> = ["fast", "premium"]
 
+    /// The system the app runs on, as `feather-api` counts it in /admin. The package builds for
+    /// macOS; the other branches keep a port from sending a name the server would have to guess.
+    public static let platform: String = {
+        #if os(macOS)
+        "macOS"
+        #elseif os(Windows)
+        "Windows"
+        #elseif os(Linux)
+        "Linux"
+        #else
+        "Unknown"
+        #endif
+    }()
+
     public init(token: String, baseURL: String = FeatherPlus.defaultBaseURL) {
         self.token = token
         self.baseURL = baseURL
@@ -28,6 +42,9 @@ public struct FeatherPlusProvider: LLMProvider {
             sessionHeader: nil,
             body: OpenCodeGoProvider(apiKey: token, baseURL: baseURL).body(for: request)
         )
+        // Which system asked, for /admin's platform counts. Never the version: the panel counts
+        // systems, and a patch release would split one into rows.
+        urlRequest.setValue(Self.platform, forHTTPHeaderField: "X-Feather-Platform")
         // The proxy decides whether this account may debug, and answers with metadata headers
         // instead of content. Other providers have no debug headers to read.
         if let debug = request.debug { urlRequest.setValue(debug.rawValue, forHTTPHeaderField: "X-Feather-Debug") }

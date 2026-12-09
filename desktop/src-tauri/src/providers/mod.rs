@@ -70,6 +70,9 @@ impl Provider {
                 (endpoint(CLAUDE_BASE_URL, "/messages")?, api_key, claude_body(request))
             }
             Provider::FeatherPlus { token, base_url } => {
+                // Which system asked, for /admin's platform counts. Only Feather Plus sees it;
+                // the third-party providers have no use for it.
+                headers.push(("X-Feather-Platform", crate::platform::label().to_owned()));
                 // The proxy decides whether this account may debug, and answers with metadata
                 // headers instead of content. Other providers have no debug headers to read.
                 if let Some(debug) = request.debug {
@@ -337,6 +340,20 @@ mod tests {
         let mut describe = request(None);
         describe.debug = Some(crate::core::prompt::DebugMode::Describe);
         assert!(provider.http_request(&describe).unwrap().headers.contains(&("X-Feather-Debug", "describe".into())));
+    }
+
+    #[test]
+    fn feather_plus_names_the_system_it_runs_on() {
+        let provider = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com".into() };
+        let http = provider.http_request(&request(None)).unwrap();
+        assert!(http.headers.contains(&("X-Feather-Platform", crate::platform::label().to_owned())));
+        // The third-party providers never see it.
+        assert!(!Provider::OpenAi { api_key: "sk".into() }
+            .http_request(&request(None))
+            .unwrap()
+            .headers
+            .iter()
+            .any(|(name, _)| *name == "X-Feather-Platform"));
     }
 
     #[test]

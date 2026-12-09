@@ -79,7 +79,7 @@ pub struct Capability {
     pub available: bool,
 }
 
-/// The operating system, as the webview names it.
+/// The operating system as the webview names it.
 pub fn name() -> &'static str {
     if cfg!(windows) {
         "windows"
@@ -87,6 +87,20 @@ pub fn name() -> &'static str {
         "linux"
     } else {
         "other"
+    }
+}
+
+/// The operating system as `feather-api` counts it in /admin: `Windows`, `Linux`, or `macOS`.
+/// The session name (X11 or Wayland) stays out, so one system counts as one row.
+pub fn label() -> &'static str {
+    if cfg!(windows) {
+        "Windows"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else {
+        "Unknown"
     }
 }
 

@@ -20,6 +20,8 @@ final class FeatherPlusProviderTests: XCTestCase {
         XCTAssertEqual(urlRequest.url?.absoluteString, "https://plus.example.com/v1/chat/completions")
         XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "Authorization"), "Bearer fth_x")
         XCTAssertNil(urlRequest.value(forHTTPHeaderField: "x-opencode-session"))
+        // /admin counts which system each account asks from.
+        XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "X-Feather-Platform"), "macOS")
 
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(urlRequest.httpBody)) as? [String: Any])
         XCTAssertEqual(body["model"] as? String, "fast")
