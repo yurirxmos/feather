@@ -21,6 +21,26 @@
         }
       }
     },
+    "Show API key": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar chave"
+          }
+        }
+      }
+    },
+    "Hide API key": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ocultar chave"
+          }
+        }
+      }
+    },
     "Accessibility": {
       "localizations": {
         "pt-BR": {

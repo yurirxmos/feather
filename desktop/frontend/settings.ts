@@ -599,35 +599,56 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   /**
-   * The row's actions, as icons with tooltips: a check when in use, a circle to use it, a plus to
-   * set it up, a card to choose a Feather Plus plan, and the ⋯ menu for the rest.
+   * The row's actions: a labelled Set Up, Use, or In use state, a Choose a plan button while a
+   * signed-in account has no plan, and the ⋯ menu for the rest.
    */
   function providerAccessory(id: Connection): HTMLElement {
     const busy = id === "featherPlus" && signingIn === "plus";
     if (busy) {
       return h(
         "span",
-        { class: "inline" },
+        { class: "inline row-actions" },
         h("span", { class: "spinner", "aria-hidden": "true" }),
         iconButton("cancel", t("Cancel"), () => void invoke("cancel_sign_in")),
       );
     }
     if (!isSetUp(id)) {
       if (editingKey === id) return h("span");
-      return iconButton(id === "featherPlus" ? "plusFilled" : "plus", t("Set Up…"), () => setUp(id), { disabled: signingIn !== null });
+      return h(
+        "span",
+        { class: "inline row-actions" },
+        h(
+          "button",
+          { type: "button", class: "provider-action", disabled: signingIn !== null, onclick: () => setUp(id) },
+          t("Set Up…"),
+        ),
+      );
     }
     let status: HTMLElement;
     if (id === "featherPlus" && plusAccount && !plusAccount.plan) {
-      status = iconButton("card", t("Choose a plan…"), () => void invoke("open_plus_page", { page: "pricing" }));
+      status = h(
+        "button",
+        { type: "button", class: "provider-action", onclick: () => void invoke("open_plus_page", { page: "pricing" }) },
+        rowIcon("card"),
+        t("Choose a plan…"),
+      );
     } else if (settings.connection === id) {
-      status = h("span", { class: "row-action in-use", "data-tip": t("In use"), tabindex: "0", role: "img", "aria-label": t("In use") }, rowIcon("check"));
+      status = h("span", { class: "status in-use", title: t("In use") }, rowIcon("check"), h("span", {}, t("In use")));
     } else {
-      status = iconButton("circle", t("Use"), async () => {
-        await set("connection", id);
-        if (id === "openCodeGo" && models.length === 0) loadModels();
-        if (id === "openAI") loadOpenaiModels();
-        if (id === "claude") loadClaudeModels();
-      });
+      status = h(
+        "button",
+        {
+          type: "button",
+          class: "provider-action",
+          onclick: async () => {
+            await set("connection", id);
+            if (id === "openCodeGo" && models.length === 0) loadModels();
+            if (id === "openAI") loadOpenaiModels();
+            if (id === "claude") loadClaudeModels();
+          },
+        },
+        t("Use"),
+      );
     }
     return h("span", { class: "inline row-actions" }, status, ...providerActions(id));
   }
@@ -736,7 +757,24 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   function keyForm(id: KeyProvider): HTMLElement {
+    let revealed = false;
     const input = h("input", { type: "password", placeholder: t("Paste your key"), autocomplete: "off", spellcheck: "false", "aria-label": t("API key") });
+    const reveal = h(
+      "button",
+      { type: "button", class: "key-reveal", "aria-label": t("Show API key"), "aria-pressed": "false", "data-tip": t("Show API key") },
+      rowIcon("eye"),
+    );
+    reveal.addEventListener("click", (event) => {
+      event.preventDefault();
+      revealed = !revealed;
+      input.type = revealed ? "text" : "password";
+      const label = t(revealed ? "Hide API key" : "Show API key");
+      reveal.replaceChildren(rowIcon(revealed ? "eyeOff" : "eye"));
+      reveal.setAttribute("aria-label", label);
+      reveal.setAttribute("aria-pressed", String(revealed));
+      reveal.setAttribute("data-tip", label);
+      input.focus();
+    });
     const save = h("button", { type: "submit", class: "primary", disabled: true }, t("Save"));
     input.addEventListener("input", () => (save.disabled = input.value.trim() === ""));
     queueMicrotask(() => input.focus());
@@ -771,7 +809,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           }
         },
       },
-      input,
+      h("span", { class: "key-field" }, input, reveal),
       h("button", { type: "button", onclick: () => ((editingKey = null), render()) }, t("Cancel")),
       save,
     );

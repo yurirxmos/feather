@@ -96,10 +96,10 @@ export function moreIcon(): SVGSVGElement {
  * The provider row icons, on a 20x20 grid, like the SF Symbols the macOS app uses: `check`
  * (checkmark.circle.fill), `circle`, `plus` (plus.circle), `plusFilled` (plus.circle.fill),
  * `card` (creditcard), `cancel` (xmark.circle), `signOut` (rectangle.portrait.and.arrow.right),
- * `success` (checkmark.circle), and `info` (info.circle).
+ * `success` (checkmark.circle), `info` (info.circle), `eye` (eye), and `eyeOff` (eye.slash).
  */
 export function rowIcon(
-  name: "check" | "circle" | "plus" | "plusFilled" | "card" | "cancel" | "signOut" | "success" | "info",
+  name: "check" | "circle" | "plus" | "plusFilled" | "card" | "cancel" | "signOut" | "success" | "info" | "eye" | "eyeOff",
 ): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 20 20");
@@ -150,6 +150,15 @@ export function rowIcon(
       ring();
       add("path", { d: "M10 9v5", ...stroke });
       add("circle", { cx: "10", cy: "6.4", r: "0.9", fill: "currentColor" });
+      break;
+    case "eye":
+      add("path", { d: "M2.25 10S5 4.75 10 4.75 17.75 10 17.75 10 15 15.25 10 15.25 2.25 10 2.25 10Z", ...stroke });
+      add("circle", { cx: "10", cy: "10", r: "2.25", ...stroke });
+      break;
+    case "eyeOff":
+      add("path", { d: "M2.25 10S5 4.75 10 4.75 17.75 10 17.75 10 15 15.25 10 15.25 2.25 10 2.25 10Z", ...stroke });
+      add("circle", { cx: "10", cy: "10", r: "2.25", ...stroke });
+      add("path", { d: "M3.5 3.5l13 13", ...stroke });
       break;
   }
   return svg;

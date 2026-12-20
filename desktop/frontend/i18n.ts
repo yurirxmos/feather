@@ -209,6 +209,8 @@ export const PT_BR: Record<string, string> = {
   "Couldn't load the models. Check your key and connection.":
     "Não foi possível carregar os modelos. Verifique sua chave e a conexão.",
   "API key": "Chave de API",
+  "Show API key": "Mostrar chave",
+  "Hide API key": "Ocultar chave",
   "Paste your key": "Cole sua chave",
   Save: "Salvar",
   "Replace…": "Substituir…",

@@ -23,6 +23,9 @@ struct ConnectionSettingsView: View {
     /// The provider whose API key field is open.
     @State private var enteringKeyFor: ConnectionKind?
     @State private var newKey = ""
+    /// Whether the open key field shows the key as text instead of masking it. Always starts masked.
+    @State private var revealsKey = false
+    @FocusState private var keyFieldFocused: Bool
     @State private var busy: ConnectionKind?
     @State private var signInTask: Task<Void, Never>?
     @State private var errorMessage: String?
@@ -53,12 +56,14 @@ struct ConnectionSettingsView: View {
                 }
             }
 
-            // Ready providers first; the ones still to set up below them, dimmed.
+            // Ready providers first; the ones still to set up below them, quieter.
             let free: [ConnectionKind] = [.openAI, .claude, .openCodeGo]
             let ready = free.filter(setUp.contains)
             let pending = free.filter { !setUp.contains($0) }
             Section {
-                ForEach(ready + pending, id: \.self, content: providerRow)
+                ForEach(ready + pending, id: \.self) { kind in
+                    providerListRow(kind)
+                }
             } header: {
                 Text("Free plan", bundle: .app)
             } footer: {
@@ -90,6 +95,7 @@ struct ConnectionSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear(perform: reload)
+        .onChange(of: enteringKeyFor) { _, _ in revealsKey = false }
         // Plans change in the browser (checkout, the portal), so refresh on returning to the app.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             reload()
@@ -105,7 +111,7 @@ struct ConnectionSettingsView: View {
 
     /// Feather Plus, set apart above the free providers.
     private var plusCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 14) {
                 ProviderIcon(kind: .featherPlus, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
@@ -113,9 +119,11 @@ struct ConnectionSettingsView: View {
                         .font(.title3.weight(.semibold))
                     if setUp.contains(.featherPlus) {
                         detail(.featherPlus)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     } else {
                         Text("No API key, and it also answers questions. Paid plan.", bundle: .app)
+                            .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -123,12 +131,13 @@ struct ConnectionSettingsView: View {
                 accessory(.featherPlus)
             }
             if !setUp.contains(.featherPlus) {
-                HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 5) {
                     perk(String(localized: "Answers your questions", bundle: .app))
                     perk(String(localized: "No API key to manage", bundle: .app))
                     perk(String(localized: "$4 a month or $36 a year", bundle: .app))
                 }
                 .font(.callout)
+                .foregroundStyle(.secondary)
                 .padding(.leading, 54)
             }
         }
@@ -141,24 +150,34 @@ struct ConnectionSettingsView: View {
         } icon: {
             Image(systemName: "checkmark")
                 .foregroundStyle(Color.accentColor)
-                .fontWeight(.semibold)
+                .font(.callout.weight(.semibold))
+        }
+    }
+
+    /// A free provider row, tinted while it is the one generating replies.
+    @ViewBuilder
+    private func providerListRow(_ kind: ConnectionKind) -> some View {
+        if setUp.contains(kind), connection == kind {
+            providerRow(kind)
+                .listRowBackground(Color.accentColor.opacity(0.06))
+        } else {
+            providerRow(kind)
         }
     }
 
     private func providerRow(_ kind: ConnectionKind) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                // A provider still to set up reads quieter than the ready ones; its button does not.
-                HStack(spacing: 12) {
-                    ProviderIcon(kind: kind)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(kind.title)
-                        detail(kind)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                ProviderIcon(kind: kind, size: 32)
+                    // A provider still to set up reads quieter; the Set Up button stays clear.
+                    .opacity(setUp.contains(kind) ? 1 : 0.7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(kind.title)
+                        .font(.body.weight(.semibold))
+                    detail(kind)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                .opacity(setUp.contains(kind) ? 1 : 0.55)
                 Spacer(minLength: 12)
                 accessory(kind)
             }
@@ -166,7 +185,7 @@ struct ConnectionSettingsView: View {
                 keyField(for: kind)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 4)
     }
 
     @ViewBuilder
@@ -189,17 +208,23 @@ struct ConnectionSettingsView: View {
         case (.openAI, true):
             Text(APIKey.masked(storedOpenAIKey))
                 .font(.system(.callout, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
         case (.claude, true):
             Text(APIKey.masked(storedClaudeKey))
                 .font(.system(.callout, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
         case (.openCodeGo, true):
             Text(APIKey.masked(storedKey))
                 .font(.system(.callout, design: .monospaced))
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 
-    /// The row's actions, as icons with tooltips: a check when in use, a circle to use it, a plus to
-    /// set it up, a card to choose a Feather Plus plan, and the ⋯ menu for the rest.
+    /// The row's actions: a labelled Set Up, Use, or In use state, a Choose a plan button while a
+    /// signed-in account has no plan, and the ⋯ menu for the rest.
     @ViewBuilder
     private func accessory(_ kind: ConnectionKind) -> some View {
         if busy == kind {
@@ -207,44 +232,47 @@ struct ConnectionSettingsView: View {
                 ProgressView()
                     .controlSize(.small)
                 // Only Feather Plus signs in; the other providers take a key.
-                iconButton("xmark.circle", String(localized: "Cancel", bundle: .app)) { signInTask?.cancel() }
+                Button(String(localized: "Cancel", bundle: .app)) { signInTask?.cancel() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .pointingHandCursor()
             }
         } else if !setUp.contains(kind) {
             if enteringKeyFor != kind {
-                iconButton(kind == .featherPlus ? "plus.circle.fill" : "plus.circle", String(localized: "Set Up…", bundle: .app)) { beginSetUp(kind) }
-                    .foregroundStyle(kind == .featherPlus ? Color.accentColor : Color.primary)
+                Button(String(localized: "Set Up…", bundle: .app)) { beginSetUp(kind) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(busy != nil)
+                    .pointingHandCursor()
             }
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if kind == .featherPlus, let plusAccount, plusAccount.plan == nil {
-                    iconButton("creditcard", String(localized: "Choose a plan…", bundle: .app), action: openBilling)
-                        .foregroundStyle(Color.accentColor)
+                    Button(action: openBilling) {
+                        Label(String(localized: "Choose a plan…", bundle: .app), systemImage: "creditcard")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .pointingHandCursor()
                 } else if connection == kind {
-                    Image(systemName: "checkmark.circle.fill")
-                        .imageScale(.large)
-                        .foregroundStyle(.green)
-                        .help(String(localized: "In use", bundle: .app))
-                        .accessibilityLabel(Text("In use", bundle: .app))
+                    Label {
+                        Text("In use", bundle: .app)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                    }
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.green)
+                    .help(String(localized: "In use", bundle: .app))
+                    .accessibilityLabel(Text("In use", bundle: .app))
                 } else {
-                    iconButton("circle", String(localized: "Use", bundle: .app)) { use(kind) }
-                        .foregroundStyle(.secondary)
+                    Button(String(localized: "Use", bundle: .app)) { use(kind) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .pointingHandCursor()
                 }
                 actions(kind)
             }
         }
-    }
-
-    private func iconButton(_ systemName: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .imageScale(.large)
-        }
-        .buttonStyle(.borderless)
-        // A tooltip names the action; the trailing "…" belongs on buttons that open something.
-        .help(label.hasSuffix("…") ? String(label.dropLast()) : label)
-        .accessibilityLabel(label)
-        .pointingHandCursor()
     }
 
     private func actions(_ kind: ConnectionKind) -> some View {
@@ -270,23 +298,69 @@ struct ConnectionSettingsView: View {
         .pointingHandCursor()
     }
 
+    /// The field takes the key masked, with an eye button inside it to show or hide what was typed.
     private func keyField(for kind: ConnectionKind) -> some View {
-        HStack(spacing: 8) {
-            SecureField(String(localized: "API key", bundle: .app), text: $newKey, prompt: Text("Paste your key", bundle: .app))
+        let revealLabel = revealsKey
+            ? String(localized: "Hide API key", bundle: .app)
+            : String(localized: "Show API key", bundle: .app)
+        return HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                Group {
+                    if revealsKey {
+                        TextField(String(localized: "API key", bundle: .app), text: $newKey, prompt: Text("Paste your key", bundle: .app))
+                    } else {
+                        SecureField(String(localized: "API key", bundle: .app), text: $newKey, prompt: Text("Paste your key", bundle: .app))
+                    }
+                }
                 .labelsHidden()
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .focused($keyFieldFocused)
                 .onSubmit { saveKey(kind) }
+                Button {
+                    revealsKey.toggle()
+                    Task { @MainActor in keyFieldFocused = true }
+                } label: {
+                    Image(systemName: revealsKey ? "eye.slash" : "eye")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(revealLabel)
+                .accessibilityLabel(revealLabel)
+                .pointingHandCursor()
+            }
+            .padding(.leading, 9)
+            .padding(.trailing, 4)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(keyFieldFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: keyFieldFocused ? 1.5 : 1)
+            )
+            .frame(maxWidth: 340)
             Button(String(localized: "Cancel", bundle: .app)) {
                 newKey = ""
+                revealsKey = false
+                keyFieldFocused = false
                 enteringKeyFor = nil
             }
+            .buttonStyle(.bordered)
             .pointingHandCursor()
             Button(String(localized: "Save", bundle: .app)) { saveKey(kind) }
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedNewKey.isEmpty)
                 .pointingHandCursor()
         }
-        .padding(.leading, 40)
+        .padding(.leading, 44)
+        .onAppear {
+            keyFieldFocused = true
+        }
     }
 
     // MARK: - Model
