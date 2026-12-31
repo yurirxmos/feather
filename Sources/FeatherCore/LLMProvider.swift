@@ -91,6 +91,13 @@ extension LLMError {
     /// The technical line shown under the panel's error; at most this many characters.
     public static let maxDetailCharacters = 300
 
+    /// Closed list of secret names followed by `:` or `=` and a value, quoted or not. Keep the pattern and
+    /// the test cases identical in `error.rs`.
+    /// shortcut: an unquoted value without a digit is redacted only when it ends the text or clause, so
+    /// "Invalid token: expected a string" stays readable; tighten if providers echo such values mid-sentence.
+    private static let namedSecretPattern =
+        #"(?i)((?:\b|_|access|auth|client|refresh)(?:api[ _-]?key|token|authorization|bearer|password|secret)["']?\s*[:=]\s*)(?:"[^"\\]*(?:\\.[^"\\]*)*"?|'[^']*'?|(?:bearer|basic)\s+\S+|\S*\d\S*|[^\s,;"'{}]+(\s*$|[,;}]))"#
+
     /// Whether a 429's provider text means the period allowance is spent (not a short rate limit).
     /// Only used to choose the friendly wording; the HTTP status remains the source of truth.
     public static func isQuotaMessage(_ message: String?) -> Bool {
@@ -139,6 +146,7 @@ extension LLMError {
             cleaned.append(scalar)
         }
         let text = String(cleaned).trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: namedSecretPattern, with: "$1[redacted]$2", options: .regularExpression)
         guard !text.isEmpty else { return nil }
 
         var masked: [String] = []

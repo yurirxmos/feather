@@ -1371,6 +1371,7 @@ dependencies = [
  "getrandom 0.2.17",
  "image",
  "keyring",
+ "regex",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

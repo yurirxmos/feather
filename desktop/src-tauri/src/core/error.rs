@@ -1,3 +1,7 @@
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use crate::i18n::t;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -83,6 +87,17 @@ impl LlmError {
 /// The technical line shown under the panel's error; at most this many characters.
 const MAX_DETAIL_CHARS: usize = 300;
 
+/// Closed list of secret names followed by `:` or `=` and a value, quoted or not. Keep the pattern and
+/// the test cases identical in `LLMProvider.swift`.
+/// shortcut: an unquoted value without a digit is redacted only when it ends the text or clause, so
+/// "Invalid token: expected a string" stays readable; tighten if providers echo such values mid-sentence.
+static NAMED_SECRET: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?i)((?:\b|_|access|auth|client|refresh)(?:api[ _-]?key|token|authorization|bearer|password|secret)["']?\s*[:=]\s*)(?:"[^"\\]*(?:\\.[^"\\]*)*"?|'[^']*'?|(?:bearer|basic)\s+\S+|\S*\d\S*|[^\s,;"'{}]+(\s*$|[,;}]))"#,
+    )
+    .expect("valid pattern")
+});
+
 fn http_detail(status: u16, message: Option<&str>) -> Option<String> {
     let raw = match message.map(str::trim).filter(|text| !text.is_empty()) {
         Some(message) => format!("{status}: {message}"),
@@ -138,6 +153,7 @@ fn sanitize_detail(raw: &str) -> Option<String> {
         return None;
     }
 
+    let cleaned = NAMED_SECRET.replace_all(cleaned, "$1[redacted]$2");
     let mut masked: Vec<String> = Vec::new();
     let mut redact_next = false;
     for word in cleaned.split(' ') {
@@ -304,6 +320,36 @@ mod tests {
         let api = LlmError::Api("bad <script>alert(1)</script>".into()).presentation();
         assert_eq!(api.0, t("The provider could not finish the reply. Try again."));
         assert_eq!(api.1.as_deref(), Some("bad <script>alert(1)</script>"));
+    }
+
+    #[test]
+    fn named_secrets_are_redacted_and_similar_messages_are_kept() {
+        for (raw, expected) in [
+            (r#"{"api_key": "two words", "model": "x"}"#, r#"{"api_key": [redacted], "model": "x"}"#),
+            (r#"{"accessToken":"ab\"cd"}"#, r#"{"accessToken":[redacted]}"#),
+            (r#"{'password': 'hunter'}"#, r#"{'password': [redacted]}"#),
+            (r#"Authorization: Basic dXNlcg== rejected"#, r#"Authorization: [redacted] rejected"#),
+            (r#"bearer: abc"#, r#"bearer: [redacted]"#),
+            (r#"client_secret: ab12 rejected"#, r#"client_secret: [redacted] rejected"#),
+            (r#"API key: abc, try again"#, r#"API key: [redacted], try again"#),
+            (r#"password = "two words" rejected"#, r#"password = [redacted] rejected"#),
+            (r#"token=abc rejected"#, r#"token=[redacted] rejected"#),
+        ] {
+            assert_eq!(sanitize_detail(raw).as_deref(), Some(expected));
+        }
+        for useful in [
+            r#"{"max_tokens": "4096", "model": "x"}"#,
+            r#"Unexpected token '<' at position 5"#,
+            r#"Invalid token: expected a string"#,
+            r#"Authorization header is missing"#,
+            r#"max_tokens: 4096 is above the limit"#,
+            r#"API keys: 3 allowed"#,
+            r#"password: must be at least 8 characters"#,
+            r#"secretary: ana"#,
+            r#"Invalid API key provided"#,
+        ] {
+            assert_eq!(sanitize_detail(useful).as_deref(), Some(useful));
+        }
     }
 
     #[test]
