@@ -434,7 +434,7 @@ pub fn check_for_updates(app: AppHandle) {
 
 #[tauri::command]
 pub fn quit(app: AppHandle) {
-    app.exit(0);
+    shell::quit(&app);
 }
 
 #[tauri::command]

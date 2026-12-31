@@ -14,6 +14,8 @@ mod reply_sync;
 mod settings;
 mod shell;
 mod startup;
+#[cfg(all(windows, feature = "desktop"))]
+mod updates;
 
 #[cfg(all(feature = "store", feature = "desktop"))]
 compile_error!("Build the Store channel with `--no-default-features --features store`: the updater and autostart plugins must not be compiled into it.");
@@ -60,6 +62,8 @@ pub fn run() {
             credentials::delete_legacy_chatgpt_session();
             app.manage(PromptController::new(app.handle().clone()));
             app.manage(commands::SignIn::default());
+            #[cfg(all(windows, feature = "desktop"))]
+            app.manage(updates::PendingUpdate::default());
             reply_sync::pull(app.handle(), false);
             platform::prepare();
             shell::build_tray(app.handle())?;

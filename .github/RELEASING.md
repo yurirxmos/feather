@@ -13,7 +13,12 @@ workflow stops if the release already exists. If a release is bad, publish a new
 
 ## Windows updates
 
-Installed Windows apps install what `latest-desktop.json` offers without asking. The workflow checks
+Windows updates are off in the app (`ENABLED` in `desktop/src-tauri/src/updates.rs`) until the
+installer is code-signed. Turn them on only after that. Apps built with updates off never update
+themselves, so their users have to download the first version that has them on.
+
+Once on, Windows apps download what `latest-desktop.json` offers without asking, and install it when
+the user quits. Apps from before this change install it as soon as they open. The workflow checks
 the installer's Authenticode signature and lists Windows in that file only when the signature is
 valid and comes from SignPath Foundation. Otherwise the installer is still published for manual
 download, but installed Windows apps do not get the release.

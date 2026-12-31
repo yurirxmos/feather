@@ -94,5 +94,7 @@ secret and verified with the public key in `src-tauri/tauri.conf.json`; the AppI
 the same way.
 
 The Windows installer is not code-signed yet, so SmartScreen warns on first install. Until it is,
-the update feed leaves Windows out: installed Windows apps do not update themselves, "Check for
-Updates…" reports an error, and new versions have to be downloaded.
+the update feed leaves Windows out and the app keeps Windows updates off (`ENABLED` in
+`src-tauri/src/updates.rs`): new versions have to be downloaded, and "Check for Updates…" says so.
+Once on, Feather downloads an update and verifies its signature while it runs, and installs it only
+when the user quits. It never restarts the app, and Windows shutdown or sign-out installs nothing.
