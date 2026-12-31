@@ -131,12 +131,14 @@ struct SettingsView: View {
                         } icon: {
                             Image(systemName: "sparkles")
                                 .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(String(localized: "Upgrade", bundle: .app))
                     .help(String(localized: "See Feather Plus plans on the website", bundle: .app))
                     .pointingHandCursor()
                     .padding(.horizontal, 18)
@@ -146,12 +148,13 @@ struct SettingsView: View {
                 Button {
                     NSApp.terminate(nil)
                 } label: {
-                    Label(String(localized: "Quit Feather", bundle: .app), systemImage: "power")
+                    DecoratedLabel(title: String(localized: "Quit Feather", bundle: .app), symbol: "power")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel(String(localized: "Quit Feather", bundle: .app))
                 .pointingHandCursor()
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
@@ -267,10 +270,9 @@ struct SettingsView: View {
             }
 
             Section {
-                Button(String(localized: "Show Welcome Guide…", bundle: .app)) {
+                SettingsButton(title: String(localized: "Show Welcome Guide…", bundle: .app), symbol: "questionmark.circle") {
                     onboardingCompleted = false
                 }
-                .pointingHandCursor()
             }
         }
         .formStyle(.grouped)
@@ -365,15 +367,12 @@ private struct InstructionsEditor: View {
                 .accessibilityLabel(String(localized: "Instructions", bundle: .app))
             HStack(spacing: 6) {
                 ForEach(Self.suggestions, id: \.instruction) { suggestion in
-                    Button {
+                    SettingsButton(title: suggestion.label, symbol: "plus") {
                         add(suggestion.instruction)
-                    } label: {
-                        Label(suggestion.label, systemImage: "plus")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(text.contains(suggestion.instruction))
-                    .pointingHandCursor()
                 }
             }
         }
@@ -446,8 +445,7 @@ private struct ReplySyncSection: View {
                 }
                 Spacer(minLength: 12)
                 if !isSignedIn {
-                    Button(String(localized: "Go to Account", bundle: .app), action: showAccount)
-                        .pointingHandCursor()
+                    SettingsButton(title: String(localized: "Go to Account", bundle: .app), symbol: "person.crop.circle", action: showAccount)
                 }
             }
             .padding(.vertical, 2)
@@ -498,6 +496,40 @@ private struct SectionIcon: View {
             .foregroundStyle(.white)
             .frame(width: 22, height: 22)
             .background(tint.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Text after a decorative icon, which VoiceOver skips so the text is read once.
+struct DecoratedLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .accessibilityHidden(true)
+        }
+        .labelStyle(.titleAndIcon)
+    }
+}
+
+/// A Settings button with visible text after a decorative icon, like the desktop app's `textButton`.
+/// `accessibilityTitle` names it more precisely than the text does.
+struct SettingsButton: View {
+    let title: String
+    let symbol: String
+    var accessibilityTitle: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DecoratedLabel(title: title, symbol: symbol)
+        }
+        .accessibilityLabel(accessibilityTitle ?? title)
+        .pointingHandCursor()
     }
 }
 
