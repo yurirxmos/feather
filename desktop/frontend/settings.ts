@@ -38,6 +38,8 @@ type AppInfo = {
   /** On Linux, the display server. */
   session: "x11" | "wayland" | "unknown" | null;
   version: string;
+  /** The Microsoft Store build updates only through the Store. */
+  storeBuild: boolean;
   hotkeys: { id: string; label: string }[];
   openaiModels: string[];
 };
@@ -248,7 +250,10 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       ]),
       group(t("About"), [
         row(t("Version"), h("span", { class: "secondary" }, info.version)),
-        h("div", { class: "row" }, h("button", { type: "button", onclick: () => void invoke("check_for_updates") }, t("Check for Updates…"))),
+        // Store builds update only through the Microsoft Store, so they have no update check.
+        ...(info.storeBuild
+          ? []
+          : [h("div", { class: "row" }, h("button", { type: "button", onclick: () => void invoke("check_for_updates") }, t("Check for Updates…")))]),
         h("div", { class: "row" }, h("button", { type: "button", onclick: () => void set("onboardingCompleted", false).then(startOnboarding) }, t("Show Welcome Guide…"))),
       ]),
     ];

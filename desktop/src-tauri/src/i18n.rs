@@ -99,6 +99,10 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("{app} is no longer open, so Feather can't insert the reply. Copy it instead.", "{app} não está mais aberto, então o Feather não consegue inserir a resposta. Copie-a em vez disso."),
     ("A new version of Feather is being published. Try again in a few minutes.", "Uma nova versão do Feather está sendo publicada. Tente de novo em alguns minutos."),
     ("Feather could not reach the update server. Check your connection and try again.", "O Feather não conseguiu falar com o servidor de atualizações. Confira sua conexão e tente de novo."),
+    ("Updates are delivered by the Microsoft Store.", "As atualizações são entregues pela Microsoft Store."),
+    ("Windows disabled Feather in Task Manager > Startup. Enable it there.", "O Windows desativou o Feather em Gerenciador de Tarefas > Inicialização. Ative-o por lá."),
+    ("Your organization's policy disabled Feather at login.", "A política da sua organização desativou o Feather ao ligar o computador."),
+    ("Windows did not enable Feather at login.", "O Windows não ativou o Feather ao ligar o computador."),
 ];
 
 #[cfg(test)]
