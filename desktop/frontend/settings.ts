@@ -225,6 +225,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     });
     return [
       ...(settings.plusEnabled ? [account()] : []),
+      ...(plusAccount?.plan ? [plusModeGroup()] : []),
       ...(plusAccount?.admin ? [debugGroup()] : []),
       group(t("Shortcut"), [row(t("Open Feather"), hotkey)], shortcutNote()),
       group(t("Startup"), [
@@ -928,6 +929,29 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   // MARK: Account
+
+  /** The three modes a paying Feather Plus account can pick; the server maps each to its model. */
+  function plusModeGroup(): HTMLElement {
+    const options: [string, string][] = [
+      ["rapido", t("Fast")],
+      ["equilibrado", t("Balanced")],
+      ["high", t("High")],
+    ];
+    return group(
+      t("Reply mode"),
+      [
+        row(
+          t("Mode"),
+          h(
+            "select",
+            { "aria-label": t("Reply mode"), onchange: (event) => void set("model", (event.target as HTMLSelectElement).value) },
+            ...options.map(([value, text]) => h("option", { value, selected: settings.model === value }, text)),
+          ),
+        ),
+      ],
+      footnote(t("Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.")),
+    );
+  }
 
   /** The panel's Debug section, for admins only. Only this switch is stored. */
   function debugGroup(): HTMLElement {

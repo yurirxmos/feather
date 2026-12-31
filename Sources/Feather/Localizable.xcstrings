@@ -1661,6 +1661,56 @@
         }
       }
     },
+    "Reply mode": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo de resposta"
+          }
+        }
+      }
+    },
+    "Fast": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rápido"
+          }
+        }
+      }
+    },
+    "Balanced": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equilibrado"
+          }
+        }
+      }
+    },
+    "High": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        }
+      }
+    },
+    "Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Rápido é mais rápido e mais barato. O Equilibrado é o padrão. O High demora um pouco mais e escreve com mais cuidado."
+          }
+        }
+      }
+    },
     "Applies to every reply. Your instructions above can refine it.": {
       "localizations": {
         "pt-BR": {

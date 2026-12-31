@@ -78,8 +78,13 @@ public struct Settings: Equatable, Sendable {
         if connection == .featherPlus, !FeatherPlus.isProviderEnabled(defaults) { connection = .openCodeGo }
         var model = defaults.string(forKey: SettingsKey.model)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        // Feather Plus picks its own model, and its placeholder names mean nothing elsewhere.
-        if connection == .featherPlus || model.map(FeatherPlusProvider.isPlusModel) == true { model = nil }
+        // Feather Plus keeps the chosen mode (legacy "fast"/"premium" become Equilibrado), and
+        // its mode ids mean nothing to the other providers.
+        if connection == .featherPlus {
+            model = FeatherPlusProvider.mode(for: model ?? "")
+        } else if model.map(FeatherPlusProvider.isPlusModel) == true {
+            model = nil
+        }
         return Settings(
             connection: connection,
             model: model.flatMap { $0.isEmpty ? nil : $0 } ?? connection.defaultModel,

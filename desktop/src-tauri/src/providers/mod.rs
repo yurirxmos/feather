@@ -78,7 +78,8 @@ impl Provider {
                 if let Some(debug) = request.debug {
                     headers.push(("X-Feather-Debug", debug.header_value().to_owned()));
                 }
-                (endpoint(base_url, "/v1/chat/completions")?, token, chat_completions_body(request))
+                // Send the canonical mode id; older builds stored or sent "fast" and "premium".
+                (endpoint(base_url, "/v1/chat/completions")?, token, chat_completions_body_with_model(request, plus::mode_for(&request.model)))
             }
         };
         if token.is_empty() {
@@ -132,6 +133,10 @@ fn image_url(image: &[u8]) -> String {
 /// Omits a token limit on purpose: servers disagree on `max_tokens` vs. `max_completion_tokens`,
 /// and reasoning models reject the former.
 fn chat_completions_body(request: &GenerationRequest) -> Value {
+    chat_completions_body_with_model(request, &request.model)
+}
+
+fn chat_completions_body_with_model(request: &GenerationRequest, model: &str) -> Value {
     let mut messages = vec![json!({ "role": "system", "content": request.system })];
     for (index, turn) in request.turns.iter().enumerate() {
         match (&request.image_jpeg, index) {
@@ -145,7 +150,7 @@ fn chat_completions_body(request: &GenerationRequest) -> Value {
             _ => messages.push(json!({ "role": turn.role.as_str(), "content": turn.text })),
         }
     }
-    let mut body = json!({ "model": request.model, "stream": true, "messages": messages });
+    let mut body = json!({ "model": model, "stream": true, "messages": messages });
     if request.reasoning == Reasoning::Minimal {
         body["reasoning_effort"] = json!("none");
     }
@@ -326,6 +331,24 @@ mod tests {
         let provider = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com/".into() };
         assert_eq!(provider.http_request(&request(None)).unwrap().url.as_str(), "https://api.example.com/v1/chat/completions");
         assert!(!provider.controls_reasoning());
+    }
+
+    #[test]
+    fn feather_plus_sends_the_selected_mode_and_normalizes_legacy_placeholders() {
+        let provider = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com".into() };
+        for (asked, expected) in [
+            ("rapido", "rapido"),
+            ("equilibrado", "equilibrado"),
+            ("high", "high"),
+            ("fast", "equilibrado"),
+            ("premium", "equilibrado"),
+            ("other", "equilibrado"),
+        ] {
+            let mut request = request(None);
+            request.model = asked.into();
+            let body = provider.http_request(&request).unwrap().body;
+            assert_eq!(body["model"], expected, "asked {asked}");
+        }
     }
 
     #[test]

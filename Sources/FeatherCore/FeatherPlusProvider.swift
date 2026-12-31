@@ -1,14 +1,28 @@
 import Foundation
 
 /// Feather Plus's OpenAI-compatible endpoint. Every plan uses the same model, chosen by the
-/// server, so the model sent is a placeholder and the request body is otherwise OpenCode Go's.
+/// server, so the model sent is the selected mode's placeholder id and the request body is
+/// otherwise OpenCode Go's.
 public struct FeatherPlusProvider: LLMProvider {
     public var token: String
     public var baseURL: String
 
-    public static let defaultModel = "fast"
-    /// Model names only Feather Plus used. `premium` was a tier that plans no longer have.
-    private static let modelNames: Set<String> = ["fast", "premium"]
+    /// The three modes a paying Feather Plus account can choose. The server maps each id to its
+    /// OpenRouter model; "fast" and "premium" were old placeholders and mean Equilibrado now.
+    public static let modes: [String] = ["rapido", "equilibrado", "high"]
+    public static let defaultModel = "equilibrado"
+    /// Model names only Feather Plus uses. `premium` was a tier that plans no longer have.
+    private static let modelNames: Set<String> = ["rapido", "equilibrado", "high", "fast", "premium"]
+
+    /// Canonical Feather Plus mode id for a stored or requested model; legacy and unknown names
+    /// fall back to Equilibrado.
+    public static func mode(for model: String) -> String {
+        switch model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "rapido": return "rapido"
+        case "high": return "high"
+        default: return defaultModel
+        }
+    }
 
     /// The system the app runs on, as `feather-api` counts it in /admin. The package builds for
     /// macOS; the other branches keep a port from sending a name the server would have to guess.
@@ -36,11 +50,14 @@ public struct FeatherPlusProvider: LLMProvider {
     public func makeURLRequest(for request: GenerationRequest) throws -> URLRequest {
         guard !token.isEmpty else { throw LLMError.missingAPIKey }
         guard !request.model.isEmpty else { throw LLMError.missingModel }
+        // Send the canonical mode id; older builds stored or sent "fast" and "premium".
+        var normalized = request
+        normalized.model = Self.mode(for: request.model)
         var urlRequest = try ProviderTransport.request(
             endpoint: .endpoint(base: baseURL, path: "/v1/chat/completions"),
             token: token,
             sessionHeader: nil,
-            body: OpenCodeGoProvider(apiKey: token, baseURL: baseURL).body(for: request)
+            body: OpenCodeGoProvider(apiKey: token, baseURL: baseURL).body(for: normalized)
         )
         // Which system asked, for /admin's platform counts. Never the version: the panel counts
         // systems, and a patch release would split one into rows.

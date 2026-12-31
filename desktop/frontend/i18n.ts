@@ -206,6 +206,13 @@ export const PT_BR: Record<string, string> = {
   "A skill needs instructions.": "A habilidade precisa de instruções.",
   "The default skill cannot be removed.": "A habilidade padrão não pode ser removida.",
   Model: "Modelo",
+  "Reply mode": "Modo de resposta",
+  Mode: "Modo",
+  Fast: "Rápido",
+  Balanced: "Equilibrado",
+  High: "High",
+  "Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.":
+    "O Rápido é mais rápido e mais barato. O Equilibrado é o padrão. O High demora um pouco mais e escreve com mais cuidado.",
   "Couldn't load the models. Check your key and connection.":
     "Não foi possível carregar os modelos. Verifique sua chave e a conexão.",
   "API key": "Chave de API",

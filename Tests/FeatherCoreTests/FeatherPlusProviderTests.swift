@@ -24,12 +24,46 @@ final class FeatherPlusProviderTests: XCTestCase {
         XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "X-Feather-Platform"), "macOS")
 
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(urlRequest.httpBody)) as? [String: Any])
-        XCTAssertEqual(body["model"] as? String, "fast")
+        XCTAssertEqual(body["model"] as? String, "equilibrado")
         XCTAssertEqual(body["stream"] as? Bool, true)
         XCTAssertNil(body["reasoning_effort"])
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         XCTAssertEqual(messages.map { $0["role"] as? String }, ["system", "user"])
         XCTAssertNotNil(messages[1]["content"] as? [[String: Any]], "the screenshot is attached")
+    }
+
+    func testModesSendCanonicalIdsAndLegacyPlaceholdersBecomeEquilibrado() throws {
+        let provider = FeatherPlusProvider(token: "fth_x")
+        let cases: [(String, String)] = [
+            ("rapido", "rapido"),
+            ("equilibrado", "equilibrado"),
+            ("high", "high"),
+            ("fast", "equilibrado"),
+            ("premium", "equilibrado"),
+            ("something-else", "equilibrado"),
+        ]
+        for (asked, expected) in cases {
+            let urlRequest = try provider.makeURLRequest(for: request(model: asked))
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(urlRequest.httpBody)) as? [String: Any])
+            XCTAssertEqual(body["model"] as? String, expected, "asked \(asked)")
+        }
+        XCTAssertEqual(FeatherPlusProvider.modes, ["rapido", "equilibrado", "high"])
+        XCTAssertEqual(FeatherPlusProvider.defaultModel, "equilibrado")
+    }
+
+    func testStoredPlusModeIsKeptAndLegacyPlaceholderBecomesEquilibrado() throws {
+        let name = "FeatherPlusProviderTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(ConnectionKind.featherPlus.rawValue, forKey: SettingsKey.connection)
+        defaults.set("rapido", forKey: SettingsKey.model)
+        XCTAssertEqual(Settings.current(defaults).model, "rapido")
+        defaults.set("high", forKey: SettingsKey.model)
+        XCTAssertEqual(Settings.current(defaults).model, "high")
+        defaults.set("fast", forKey: SettingsKey.model)
+        XCTAssertEqual(Settings.current(defaults).model, "equilibrado")
+        defaults.set("premium", forKey: SettingsKey.model)
+        XCTAssertEqual(Settings.current(defaults).model, "equilibrado")
     }
 
     func testDebugModeAsksTheProxyForMetadataOnlyWhenEnabled() throws {
@@ -93,10 +127,12 @@ final class FeatherPlusProviderTests: XCTestCase {
     }
 
     func testModelSwitchesNeverCarryPlusModels() {
-        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: OpenCodeGoProvider.defaultModel), "fast")
-        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: "custom-model"), "fast")
-        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: "premium"), "fast")
+        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: OpenCodeGoProvider.defaultModel), "equilibrado")
+        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: "custom-model"), "equilibrado")
+        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: "premium"), "equilibrado")
+        XCTAssertEqual(Settings.model(afterChangingTo: .featherPlus, preserving: "high"), "equilibrado")
         XCTAssertEqual(Settings.model(afterChangingTo: .openCodeGo, preserving: "premium"), OpenCodeGoProvider.defaultModel)
         XCTAssertEqual(Settings.model(afterChangingTo: .openAI, preserving: "fast"), OpenAIProvider.defaultModel)
+        XCTAssertEqual(Settings.model(afterChangingTo: .openAI, preserving: "rapido"), OpenAIProvider.defaultModel)
     }
 }
