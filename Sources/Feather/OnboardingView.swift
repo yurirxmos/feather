@@ -1,9 +1,11 @@
 import FeatherCore
+import ServiceManagement
 import SwiftUI
 
 /// The first-run welcome guide: welcome, permissions, connect a provider, and try the shortcut. It
 /// reuses the permission rows and the Connection and Feather Plus panes, so nothing about signing in
 /// is duplicated. Mirrored in the desktop app's `settings.ts`, which has no permissions step.
+/// The guide can finish without a provider connected; the login item starts unchecked in new installs.
 struct OnboardingView: View {
     let credentialStore: any CredentialStore
     @ObservedObject var permissions: PermissionMonitor
@@ -17,6 +19,7 @@ struct OnboardingView: View {
     @State private var providersSetUp: Set<ConnectionKind> = []
     @State private var isShowingPlus = false
     @State private var sample = ""
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @AppStorage(SettingsKey.connection) private var connection: ConnectionKind = .openCodeGo
     @AppStorage(SettingsKey.hotkey) private var hotkey: HotkeyPreset = .optionSpace
 
@@ -31,7 +34,10 @@ struct OnboardingView: View {
             footer
         }
         .frame(minWidth: 680, minHeight: 480)
-        .onAppear(perform: refreshProviders)
+        .onAppear {
+            refreshProviders()
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
     }
 
     // MARK: - Steps
@@ -56,8 +62,42 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
+            Toggle(isOn: launchAtLoginBinding) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Open Feather at login", bundle: .app)
+                    Text("Starts Feather in the background when you sign in to your computer.", bundle: .app)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch)
+            .pointingHandCursor()
+            .frame(maxWidth: 440)
+            .padding(.top, 8)
         }
         .padding(32)
+    }
+
+    /// Reads and writes the login item through the system, like the toggle in Settings. Debug
+    /// builds leave the login item alone.
+    private var launchAtLoginBinding: Binding<Bool> {
+        Binding(
+            get: { launchAtLogin },
+            set: { enabled in
+                #if !DEBUG
+                do {
+                    if enabled {
+                        try SMAppService.mainApp.register()
+                    } else {
+                        try SMAppService.mainApp.unregister()
+                    }
+                } catch {
+                    NSLog("Feather could not change its login item: \(error.localizedDescription)")
+                }
+                #endif
+                launchAtLogin = SMAppService.mainApp.status == .enabled
+            }
+        )
     }
 
     private var permissionsStep: some View {
@@ -98,12 +138,13 @@ struct OnboardingView: View {
             } else {
                 header(
                     title: String(localized: "Connect a provider", bundle: .app),
-                    detail: String(localized: "Choose how Feather gets its replies. You can change this later in Settings.", bundle: .app)
+                    detail: String(localized: "Choose how Feather gets its replies, or continue and connect later in Settings.", bundle: .app)
                 )
                 ConnectionSettingsView(
                     credentialStore: credentialStore,
                     openPlus: { isShowingPlus = true },
-                    credentialsChanged: refreshProviders
+                    credentialsChanged: refreshProviders,
+                    isOnboarding: true
                 )
             }
         }
@@ -116,6 +157,11 @@ struct OnboardingView: View {
                 detail: String(localized: "Click the box below, then press \(hotkey.symbol). Say what you want, and Feather writes it here.", bundle: .app)
             )
             VStack(alignment: .leading, spacing: 8) {
+                if !isConnected {
+                    Text("Connect a provider in Settings to try it out.", bundle: .app)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 TextEditor(text: $sample)
                     .font(.body)
                     .scrollContentBackground(.hidden)
@@ -172,7 +218,6 @@ struct OnboardingView: View {
             Spacer()
             Button(nextTitle, action: goNext)
                 .keyboardShortcut(.defaultAction)
-                .disabled(step == .connect && !isConnected)
                 .pointingHandCursor()
                 .frame(width: 80, alignment: .trailing)
         }
@@ -181,11 +226,9 @@ struct OnboardingView: View {
         .background(.bar)
     }
 
+    /// The guide never blocks on connecting a provider; Settings > Connection shows what is missing.
     private var footerStatus: String {
-        if step == .connect && !isConnected {
-            return String(localized: "Connect a provider to continue.", bundle: .app)
-        }
-        return String(localized: "Step \(step.rawValue + 1) of \(Step.allCases.count)", bundle: .app)
+        String(localized: "Step \(step.rawValue + 1) of \(Step.allCases.count)", bundle: .app)
     }
 
     private var nextTitle: String {
