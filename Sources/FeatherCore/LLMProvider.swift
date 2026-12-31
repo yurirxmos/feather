@@ -134,11 +134,13 @@ extension LLMError {
         var pendingSpace = false
         for scalar in raw.unicodeScalars {
             let value = scalar.value
+            // First: Foundation counts U+200B as whitespace, which would split a secret in two.
+            if isBidiOrZeroWidth(value) { continue }
             if CharacterSet.whitespacesAndNewlines.contains(scalar) {
                 if !cleaned.isEmpty { pendingSpace = true }
                 continue
             }
-            if CharacterSet.controlCharacters.contains(scalar) || isBidiOrZeroWidth(value) { continue }
+            if CharacterSet.controlCharacters.contains(scalar) { continue }
             if pendingSpace {
                 cleaned.append(" ")
                 pendingSpace = false
