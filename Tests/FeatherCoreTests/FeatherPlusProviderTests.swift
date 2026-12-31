@@ -51,6 +51,44 @@ final class FeatherPlusProviderTests: XCTestCase {
         XCTAssertEqual(FeatherPlusProvider.defaultModel, "equilibrado")
     }
 
+    func testModeSummaryMappingFallsBackToBalanced() {
+        for (asked, expected) in [
+            ("rapido", "rapido"),
+            ("equilibrado", "equilibrado"),
+            ("high", "high"),
+            ("fast", "equilibrado"),
+            ("premium", "equilibrado"),
+            ("", "equilibrado"),
+            ("   ", "equilibrado"),
+            ("unknown", "equilibrado"),
+            (" HIGH ", "high"),
+        ] {
+            XCTAssertEqual(FeatherPlusProvider.mode(for: asked), expected, asked)
+        }
+    }
+
+    func testModeSummaryTranslationsExistInEnglishAndPortuguese() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Sources/Feather/Localizable.xcstrings"))
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(catalog["strings"] as? [String: Any])
+        let expected = [
+            "Fast — instant answers": "Rápido — respostas na hora",
+            "Balanced — everyday writing": "Equilibrado — o dia a dia",
+            "High — more care for long or complex text": "High — mais raciocínio em textos longos",
+        ]
+        for (key, value) in expected {
+            let entry = try XCTUnwrap(strings[key] as? [String: Any], key)
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], key)
+            let portuguese = try XCTUnwrap(localizations["pt-BR"] as? [String: Any], key)
+            let unit = try XCTUnwrap(portuguese["stringUnit"] as? [String: Any], key)
+            XCTAssertEqual(unit["value"] as? String, value, key)
+        }
+    }
+
     func testStoredPlusModeIsKeptAndLegacyPlaceholderBecomesEquilibrado() throws {
         let name = "FeatherPlusProviderTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

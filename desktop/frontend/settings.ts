@@ -14,6 +14,16 @@ import claudeLogo from "../../Sources/Feather/ProviderLogos/claude_logo.png";
 /** The models listed when Anthropic cannot be asked, as `ClaudeModelCatalog.fallbackModels` in the macOS app. */
 const CLAUDE_FALLBACK_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 
+/**
+ * The one-line hint under the Feather Plus mode picker. Only these constant keys (localized
+ * through `t`) reach the DOM; legacy and unknown stored modes fall back to Balanced.
+ */
+const PLUS_MODE_SUMMARIES: Record<"rapido" | "equilibrado" | "high", string> = {
+  rapido: "Fast — instant answers",
+  equilibrado: "Balanced — everyday writing",
+  high: "High — more care for long or complex text",
+};
+
 type Connection = "openCodeGo" | "openAI" | "claude" | "featherPlus";
 type Section = "general" | "replies" | "skills" | "connection" | "system";
 /** A skill from Settings > Skills; the default one is `humanize` and cannot be removed. */
@@ -937,6 +947,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       ["equilibrado", t("Balanced")],
       ["high", t("High")],
     ];
+    const mode = settings.model === "rapido" || settings.model === "high" ? settings.model : "equilibrado";
     return group(
       t("Reply mode"),
       [
@@ -949,7 +960,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           ),
         ),
       ],
-      footnote(t("Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.")),
+      footnote(t(PLUS_MODE_SUMMARIES[mode])),
     );
   }
 

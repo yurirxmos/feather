@@ -93,8 +93,18 @@ struct PlusSettingsView: View {
         } header: {
             Text("Reply mode", bundle: .app)
         } footer: {
-            Text("Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.", bundle: .app)
+            Text(verbatim: modeSummary(FeatherPlusProvider.mode(for: model)))
                 .sectionFooter()
+        }
+    }
+
+    /// One-line hint for the active mode, shown under the picker. Only static localized keys are
+    /// used; legacy and unknown stored modes are normalized to Balanced by `mode(for:)`.
+    private func modeSummary(_ mode: String) -> String {
+        switch mode {
+        case "rapido": String(localized: "Fast — instant answers", bundle: .app)
+        case "high": String(localized: "High — more care for long or complex text", bundle: .app)
+        default: String(localized: "Balanced — everyday writing", bundle: .app)
         }
     }
 
