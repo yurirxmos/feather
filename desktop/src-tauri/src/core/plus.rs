@@ -21,11 +21,24 @@ pub const CALLBACK_PATH: &str = "/callback";
 pub const ACCOUNTS_LAUNCHED: bool = true;
 pub const PROVIDER_LAUNCHED: bool = true;
 
-/// The placeholder model sent to Feather Plus; the server picks the real one.
-pub const DEFAULT_MODEL: &str = "fast";
-/// Model names only Feather Plus used. `premium` was a tier that plans no longer have.
+/// The three modes a paying Feather Plus account can choose. The server maps each id to its
+/// OpenRouter model; `fast` and `premium` were old placeholders and mean Equilibrado now.
+pub const MODES: [&str; 3] = ["rapido", "equilibrado", "high"];
+pub const DEFAULT_MODEL: &str = "equilibrado";
+
+/// Canonical Feather Plus mode id for a stored or requested model; legacy and unknown names
+/// fall back to Equilibrado.
+pub fn mode_for(model: &str) -> &'static str {
+    match model.trim().to_ascii_lowercase().as_str() {
+        "rapido" => "rapido",
+        "high" => "high",
+        _ => DEFAULT_MODEL,
+    }
+}
+
 pub fn is_plus_model(model: &str) -> bool {
-    matches!(model, "fast" | "premium")
+    let model = model.trim().to_ascii_lowercase();
+    MODES.contains(&model.as_str()) || matches!(model.as_str(), "fast" | "premium")
 }
 
 pub fn redirect_uri(port: u16) -> String {
@@ -151,6 +164,23 @@ pub fn decode_account(body: &[u8]) -> Result<PlusAccount, LlmError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modes_are_canonical_and_legacy_placeholders_become_equilibrado() {
+        assert_eq!(MODES, ["rapido", "equilibrado", "high"]);
+        assert_eq!(DEFAULT_MODEL, "equilibrado");
+        assert_eq!(mode_for("rapido"), "rapido");
+        assert_eq!(mode_for("equilibrado"), "equilibrado");
+        assert_eq!(mode_for("high"), "high");
+        for legacy in ["fast", "premium", "", "other", " HIGH "] {
+            let expected = if legacy == " HIGH " { "high" } else { "equilibrado" };
+            assert_eq!(mode_for(legacy), expected);
+        }
+        for plus in ["rapido", "equilibrado", "high", "fast", "premium"] {
+            assert!(is_plus_model(plus));
+        }
+        assert!(!is_plus_model("gpt-5.4-mini"));
+    }
 
     #[test]
     fn authorize_url_carries_the_pkce_parameters() {

@@ -168,15 +168,20 @@ impl Settings {
         if connection == Connection::FeatherPlus && !plus_provider_enabled {
             connection = Connection::OpenCodeGo;
         }
-        let mut model = string(key::MODEL);
-        // Feather Plus picks its own model, and its placeholder names mean nothing elsewhere.
-        if connection == Connection::FeatherPlus || model.is_some_and(plus::is_plus_model) {
-            model = None;
-        }
+        // Feather Plus keeps the chosen mode (legacy "fast"/"premium" become Equilibrado), and
+        // its mode ids mean nothing to the other providers.
+        let stored_model = string(key::MODEL);
+        let model: &str = if connection == Connection::FeatherPlus {
+            plus::mode_for(stored_model.unwrap_or(plus::DEFAULT_MODEL))
+        } else if stored_model.is_some_and(plus::is_plus_model) {
+            default_model_for(connection)
+        } else {
+            stored_model.unwrap_or_else(|| default_model_for(connection))
+        };
 
         Settings {
             connection,
-            model: model.unwrap_or(default_model_for(connection)).to_owned(),
+            model: model.to_owned(),
             hotkey: values
                 .get(key::HOTKEY)
                 .and_then(|value| serde_json::from_value(value.clone()).ok())
@@ -213,8 +218,8 @@ impl Settings {
     }
 }
 
-/// Feather Plus always uses its own model, and its placeholder names mean nothing to other
-/// providers, so no model survives a switch to or from it. Other custom models are kept.
+/// Feather Plus always uses its own mode, and its mode ids mean nothing to other providers, so
+/// no model survives a switch to or from it. Other custom models are kept.
 pub fn model_after_changing_to(connection: Connection, model: &str) -> String {
     if connection == Connection::FeatherPlus
         || plus::is_plus_model(model)
@@ -383,8 +388,21 @@ mod tests {
     fn plus_placeholder_models_are_ignored_elsewhere() {
         let settings = resolve(json!({ "connection": "openAI", "model": "premium" }));
         assert_eq!(settings.model, crate::providers::OPENAI_DEFAULT_MODEL);
+        let settings = resolve(json!({ "connection": "openAI", "model": "high" }));
+        assert_eq!(settings.model, crate::providers::OPENAI_DEFAULT_MODEL);
         let tester = json!({ "connection": "featherPlus", "model": "custom", "plusProviderEnabled": true });
         assert_eq!(resolve(tester).model, plus::DEFAULT_MODEL);
+    }
+
+    #[test]
+    fn stored_plus_modes_are_kept_and_legacy_placeholders_become_equilibrado() {
+        let mode = |value: &str| resolve(json!({ "connection": "featherPlus", "model": value })).model;
+        assert_eq!(mode("rapido"), "rapido");
+        assert_eq!(mode("equilibrado"), "equilibrado");
+        assert_eq!(mode("high"), "high");
+        assert_eq!(mode("fast"), "equilibrado");
+        assert_eq!(mode("premium"), "equilibrado");
+        assert_eq!(resolve(json!({ "connection": "featherPlus" })).model, "equilibrado");
     }
 
     #[test]

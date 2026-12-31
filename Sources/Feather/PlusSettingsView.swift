@@ -26,6 +26,9 @@ struct PlusSettingsView: View {
     var body: some View {
         Group {
             accountSection
+            if let account, account.plan != nil {
+                modeSection
+            }
             if account?.admin == true {
                 debugSection
             }
@@ -68,6 +71,38 @@ struct PlusSettingsView: View {
         } footer: {
             footer
                 .sectionFooter()
+        }
+    }
+
+    /// The three modes a paying account can pick; the server maps each to its OpenRouter model.
+    private var modeSection: some View {
+        Section {
+            Picker(
+                String(localized: "Reply mode", bundle: .app),
+                selection: Binding(
+                    get: { FeatherPlusProvider.mode(for: model) },
+                    set: { model = FeatherPlusProvider.mode(for: $0) }
+                )
+            ) {
+                ForEach(FeatherPlusProvider.modes, id: \.self) { mode in
+                    Text(modeName(mode)).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .pointingHandCursor()
+        } header: {
+            Text("Reply mode", bundle: .app)
+        } footer: {
+            Text("Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.", bundle: .app)
+                .sectionFooter()
+        }
+    }
+
+    private func modeName(_ mode: String) -> String {
+        switch mode {
+        case "rapido": String(localized: "Fast", bundle: .app)
+        case "high": String(localized: "High", bundle: .app)
+        default: String(localized: "Balanced", bundle: .app)
         }
     }
 
@@ -244,6 +279,7 @@ struct PlusSettingsView: View {
     }
 
     private func useFeatherPlus() {
+        // Switching to Plus starts on the default mode (Equilibrado), not another provider's model.
         model = FeatherCore.Settings.model(afterChangingTo: .featherPlus, preserving: model)
         connection = .featherPlus
     }

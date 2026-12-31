@@ -73,7 +73,7 @@ struct ConnectionSettingsView: View {
                     .sectionFooter()
             }
 
-            // Feather Plus picks its own model, so there is nothing to choose.
+            // Feather Plus chooses its reply mode in the Account section instead.
             if setUp.contains(connection), connection != .featherPlus {
                 Section {
                     modelEditor
