@@ -8,8 +8,10 @@ use tauri::menu::{IconMenuItem, IconMenuItemBuilder, MenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
+#[cfg(all(feature = "desktop", not(windows)))]
+use tauri_plugin_dialog::MessageDialogButtons;
 #[cfg(feature = "desktop")]
-use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::MessageDialogKind;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 #[cfg(feature = "desktop")]
 use tauri_plugin_updater::UpdaterExt;
@@ -115,7 +117,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             #[cfg(feature = "desktop")]
             "updates" => check_for_updates(app.clone(), true),
             "feedback" => show_feedback(app),
-            "quit" => app.exit(0),
+            "quit" => self::quit(app),
             _ => {}
         }
     });
@@ -124,6 +126,13 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// Quits because the user asked to. On Windows this is the only place an update is installed.
+pub fn quit(app: &AppHandle) {
+    #[cfg(all(windows, feature = "desktop"))]
+    crate::updates::apply_on_quit(app);
+    app.exit(0);
 }
 
 fn open_title(app: &AppHandle) -> String {
@@ -189,9 +198,10 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
     }
 }
 
-/// Checks for an update and installs it. A background check, which runs on every launch, installs
-/// the update and restarts without asking; a check the user asked for from the menu asks first,
-/// and also reports that Feather is up to date or that the check failed.
+/// Checks for an update. On Windows, any check downloads and verifies the update, which is installed
+/// when the user quits (`updates.rs`). On Linux, a background check, which runs on every launch,
+/// installs the update and restarts without asking; a check the user asked for from the menu asks
+/// first. A check from the menu also reports that Feather is up to date or that the check failed.
 #[cfg(feature = "desktop")]
 pub fn check_for_updates(app: AppHandle, interactive: bool) {
     debug_assert_eq!(update_source(), UpdateSource::Feed(UPDATE_FEED_URL));
@@ -207,12 +217,44 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
         }
         return;
     }
+    #[cfg(windows)]
+    if !crate::updates::ENABLED {
+        if interactive {
+            app.dialog()
+                .message(t("Automatic updates are not available on Windows yet. Download new versions from feather.rxmos.dev."))
+                .title("Feather")
+                .show(|_| {});
+        }
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         let result = match app.updater() {
             Ok(updater) => updater.check().await,
             Err(error) => Err(error),
         };
         match result {
+            #[cfg(windows)]
+            Ok(Some(update)) => {
+                let version = update.version.clone();
+                match app.state::<crate::updates::PendingUpdate>().download(update).await {
+                    Ok(()) if interactive => {
+                        app.dialog()
+                            .message(t("Feather {version} is ready. It will be installed when you quit Feather.").replace("{version}", &version))
+                            .title("Feather")
+                            .show(|_| {});
+                    }
+                    Ok(()) => {}
+                    Err(error) if interactive => {
+                        app.dialog()
+                            .message(t("The update could not be installed: {error}").replace("{error}", &error.to_string()))
+                            .kind(MessageDialogKind::Error)
+                            .title("Feather")
+                            .show(|_| {});
+                    }
+                    Err(error) => eprintln!("Feather: could not download the update: {error}"),
+                }
+            }
+            #[cfg(not(windows))]
             Ok(Some(update)) if !interactive => {
                 // The owner's rule: on launch the app updates itself without asking. A failed
                 // silent install leaves the running version in place, and the next launch retries.
@@ -223,6 +265,7 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
                     }
                 });
             }
+            #[cfg(not(windows))]
             Ok(Some(update)) => {
                 let message = t("Feather {version} is available. Install it now? Feather restarts when it finishes.")
                     .replace("{version}", &update.version);

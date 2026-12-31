@@ -43,6 +43,9 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2", optional = true }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 [target.'cfg(windows)'.dependencies]
 uiautomation = "0.25"
 windows = { version = "0.62", features = [

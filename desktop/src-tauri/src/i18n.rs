@@ -31,6 +31,10 @@ pub fn t(english: &str) -> String {
 const TRANSLATIONS: &[(&str, &str)] = &[
     ("Add an API key in Settings.", "Adicione uma chave de API nas Configurações."),
     ("A development build does not update itself.", "Uma versão de desenvolvimento não se atualiza sozinha."),
+    (
+        "Automatic updates are not available on Windows yet. Download new versions from feather.rxmos.dev.",
+        "As atualizações automáticas ainda não estão disponíveis no Windows. Baixe novas versões em feather.rxmos.dev.",
+    ),
     ("Check for Updates…", "Procurar Atualizações…"),
     ("Check the email address, or leave it empty.", "Confira o endereço de e-mail ou deixe o campo vazio."),
     ("Couldn't send your feedback. Check your connection and try again.", "Não foi possível enviar seu feedback. Confira sua conexão e tente de novo."),
@@ -55,6 +59,10 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     (
         "Feather {version} is available. Install it now? Feather restarts when it finishes.",
         "O Feather {version} está disponível. Instalar agora? O Feather reinicia quando terminar.",
+    ),
+    (
+        "Feather {version} is ready. It will be installed when you quit Feather.",
+        "O Feather {version} está pronto. Ele será instalado quando você encerrar o Feather.",
     ),
     ("Install", "Instalar"),
     ("Later", "Depois"),
