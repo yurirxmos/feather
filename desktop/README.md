@@ -73,8 +73,9 @@ The Store package is built from the `store` Cargo feature (`--no-default-feature
 and packaged as an unsigned x64 `.msix` with the pinned Microsoft WinApp CLI. It updates only
 through the Microsoft Store (policy 10.2.5): the Tauri updater is not compiled, the tray/Settings
 have no update check, and no updater artifacts are generated. Login startup uses the package's
-`windows.startupTask` (WinRT `StartupTask`) instead of `HKCU\Run`; the user's or policy's
-disabled state is never overridden. The direct build keeps its updater and autostart plugin.
+`windows.startupTask` (WinRT `StartupTask`) instead of `HKCU\Run`; the welcome guide checkbox
+starts unchecked and the user's or policy's disabled state is never overridden. The direct build
+keeps its updater and autostart plugin with the same unchecked guide checkbox.
 
 `scripts/pack-msix.ps1` builds and packages the Store channel locally (placeholder Partner
 Center identity by default, `--no-sign`, never submits or uploads anything).

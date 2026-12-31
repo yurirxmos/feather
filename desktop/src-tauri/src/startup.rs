@@ -5,26 +5,6 @@
 //! `windows.startupTask` through WinRT `StartupTask` instead. The plugin is not compiled there.
 
 use tauri::AppHandle;
-use tauri::Manager;
-
-use crate::settings::{key, SettingsStore};
-
-/// Feather starts at login unless the user turns it off. The default is applied once per install,
-/// so turning it off in Settings or the system's startup apps sticks. Debug builds leave startup
-/// alone. Mirrors `enableLaunchAtLoginByDefault` in the macOS app.
-#[cfg(feature = "desktop")]
-pub fn enable_launch_at_login_by_default(app: &AppHandle) {
-    use tauri_plugin_autostart::ManagerExt as _;
-
-    let store = app.state::<SettingsStore>();
-    if cfg!(debug_assertions) || store.flag(key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED).unwrap_or(false) {
-        return;
-    }
-    let autolaunch = app.autolaunch();
-    if autolaunch.is_enabled().unwrap_or(false) || autolaunch.enable().is_ok() {
-        let _ = store.set_flag(key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED, true);
-    }
-}
 
 #[cfg(feature = "desktop")]
 pub async fn is_enabled(_app: &AppHandle) -> bool {
@@ -77,38 +57,10 @@ mod store {
         state == StartupTaskState::Enabled || state == StartupTaskState::EnabledByPolicy
     }
 
-    fn mark_applied(app: &AppHandle) {
-        let _ = app.state::<SettingsStore>().set_flag(key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED, true);
-    }
-
-    /// The Store package's startup task, enabled by default on first launch like the direct app.
-    ///
-    /// Runs off the setup path so the WinRT call can never hold up launch. It only requests the
-    /// enable when the task is still `Disabled` (never decided): `Enabled` is already on, and
-    /// `DisabledByUser`/`DisabledByPolicy` are the user's or policy's choice and are never
-    /// overridden. Once the state is known the one-time flag is saved, so this does not run again.
-    pub fn enable_launch_at_login_by_default(app: &AppHandle) {
-        let store = app.state::<SettingsStore>();
-        if cfg!(debug_assertions) || store.flag(key::LAUNCH_AT_LOGIN_DEFAULT_APPLIED).unwrap_or(false) {
-            return;
-        }
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let Ok(state) = super::imp::state().await else {
-                // Not packaged (for example a loose store build): leave the flag for a real install.
-                return;
-            };
-            if state != StartupTaskState::Disabled {
-                mark_applied(&app);
-                return;
-            }
-            match super::imp::request_enable().await {
-                Ok(_) => mark_applied(&app),
-                Err(error) => eprintln!("Feather: could not enable the startup task: {}", error.message()),
-            }
-        });
-    }
-
+    /// The Store package's startup task is enabled only when the user asks to open Feather at
+    /// login (the welcome guide's checkbox starts off, and Settings has the same toggle). It is
+    /// never enabled automatically on launch, and `DisabledByUser`/`DisabledByPolicy` are never
+    /// overridden.
     pub async fn is_enabled(_app: &AppHandle) -> bool {
         matches!(super::imp::state().await, Ok(state) if is_on(state))
     }
@@ -140,13 +92,11 @@ mod store {
 }
 
 #[cfg(all(feature = "store", windows))]
-pub use store::{enable_launch_at_login_by_default, is_enabled, set_enabled};
+pub use store::{is_enabled, set_enabled};
 
 #[cfg(all(feature = "store", not(windows)))]
 mod store_unsupported {
     use super::*;
-
-    pub fn enable_launch_at_login_by_default(_app: &AppHandle) {}
 
     pub async fn is_enabled(_app: &AppHandle) -> bool {
         false
@@ -158,4 +108,4 @@ mod store_unsupported {
 }
 
 #[cfg(all(feature = "store", not(windows)))]
-pub use store_unsupported::{enable_launch_at_login_by_default, is_enabled, set_enabled};
+pub use store_unsupported::{is_enabled, set_enabled};

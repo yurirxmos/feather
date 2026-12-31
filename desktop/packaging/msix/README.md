@@ -15,11 +15,13 @@ Store package can be built from the same commit without sharing update or startu
   its Tauri updater and feed unchanged.
 - **Startup task instead of `HKCU\Run`.** `tauri-plugin-autostart` is not compiled into the Store
   build either. The manifest declares `windows.startupTask` (`TaskId="FeatherStartup"`,
-  `Enabled="false"`) and the app enables it once via WinRT `StartupTask.RequestEnableAsync` on the
-  first launch (asynchronously, never blocking launch). It respects the system state: if the user
-  disabled it in Task Manager (`DisabledByUser`) or policy disabled it (`DisabledByPolicy`), it is
-  never re-enabled and the Settings toggle reports why. The direct build keeps the autostart
-  plugin.
+  `Enabled="false"`) and the app never enables it automatically on launch: new installs start
+  with "Open Feather at login" unchecked in the welcome guide, and checking that box (or the
+  same toggle in Settings) calls WinRT `StartupTask.RequestEnableAsync`. It respects the system
+  state: if the user disabled it in Task Manager (`DisabledByUser`) or policy disabled it
+  (`DisabledByPolicy`), it is never re-enabled and the toggle reports why. Existing installs keep
+  their current state. The direct build keeps the autostart plugin with the same unchecked guide
+  checkbox.
 - **Feather Plus headers.** Only Store builds send `X-Feather-Channel: store`; the direct build
   sends `direct` (macOS and Linux are always `direct`). Both also send `X-Feather-Version` as a
   normalized `X.Y.Z` (the MSIX package version is `X.Y.Z.0`; the header never includes `.0`), and
@@ -114,10 +116,12 @@ The Store package and the direct (NSIS) installer have different identities and 
 
 ## Support / test checklist before any Store submission
 
-- Fresh Windows account: first launch asks the startup task once; `Settings > Apps > Startup`
-  and Task Manager show Feather; turning it off in Task Manager keeps it off after relaunch
-  (`DisabledByUser`); policy-disabled stays off (`DisabledByPolicy`); Settings toggle reflects the
-  real system state.
+- Fresh Windows account: first launch does not enable login automatically; checking "Open Feather
+  at login" in the welcome guide (or Settings) enables the packaged startup task, and `Settings >
+  Apps > Startup` and Task Manager show Feather; turning it off in Task Manager keeps it off after
+  relaunch (`DisabledByUser`); policy-disabled stays off (`DisabledByPolicy`) and the toggle
+  reports why; the Settings toggle reflects the real system state. Existing installs keep their
+  current startup state.
 - Upgrade from a previous Store package version: settings and credentials remain available,
   startup task state is preserved, package version increases `X.Y.Z.0` monotonically.
 - Providers and local/loopback OAuth work inside the installed package.
