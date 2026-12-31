@@ -66,7 +66,7 @@ public struct FeatherPlusProvider: LLMProvider {
     }
 
     /// The app's release version, read from the bundle and normalized; nil in dev builds.
-    public static let appVersion: String? = normalizedVersion(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+    public static let appVersion: String? = FeatherPlusProvider.normalizedVersion(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
 
     /// Release version for the header; tests may override it. The initializer keeps the bundle's.
     public var version: String? = FeatherPlusProvider.appVersion
@@ -97,8 +97,8 @@ public struct FeatherPlusProvider: LLMProvider {
         // Release channel and normalized app version, for the future per-channel minimum version
         // check. Additive metadata, only sent to Feather Plus.
         urlRequest.setValue(Self.channel, forHTTPHeaderField: "X-Feather-Channel")
-        if let version = Self.normalizedVersion(version) {
-            urlRequest.setValue(version, forHTTPHeaderField: "X-Feather-Version")
+        if let normalizedVersion = Self.normalizedVersion(self.version) {
+            urlRequest.setValue(normalizedVersion, forHTTPHeaderField: "X-Feather-Version")
         }
         // The proxy decides whether this account may debug, and answers with metadata headers
         // instead of content. Other providers have no debug headers to read.
