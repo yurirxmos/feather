@@ -211,8 +211,9 @@ export const PT_BR: Record<string, string> = {
   Fast: "Rápido",
   Balanced: "Equilibrado",
   High: "High",
-  "Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.":
-    "O Rápido é mais rápido e mais barato. O Equilibrado é o padrão. O High demora um pouco mais e escreve com mais cuidado.",
+  "Fast — instant answers": "Rápido — respostas na hora",
+  "Balanced — everyday writing": "Equilibrado — o dia a dia",
+  "High — more care for long or complex text": "High — mais raciocínio em textos longos",
   "Couldn't load the models. Check your key and connection.":
     "Não foi possível carregar os modelos. Verifique sua chave e a conexão.",
   "API key": "Chave de API",

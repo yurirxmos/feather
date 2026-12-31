@@ -1701,12 +1701,32 @@
         }
       }
     },
-    "Fast is quicker and cheaper. Balanced is the default. High takes a little longer and writes more carefully.": {
+    "Fast — instant answers": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Rápido é mais rápido e mais barato. O Equilibrado é o padrão. O High demora um pouco mais e escreve com mais cuidado."
+            "value": "Rápido — respostas na hora"
+          }
+        }
+      }
+    },
+    "Balanced — everyday writing": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equilibrado — o dia a dia"
+          }
+        }
+      }
+    },
+    "High — more care for long or complex text": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High — mais raciocínio em textos longos"
           }
         }
       }
