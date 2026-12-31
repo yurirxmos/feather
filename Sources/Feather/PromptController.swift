@@ -20,6 +20,8 @@ final class PromptSession: ObservableObject {
     @Published var isGenerating = false
     @Published var generationStartedAt: Date?
     @Published var errorMessage: String?
+    /// Sanitized provider text under `errorMessage`; decorative for assistive tech.
+    @Published var errorDetail: String?
     @Published var notice: String?
     /// Whether `notice` reports something done, such as a copy, rather than something to review.
     @Published var noticeIsSuccess = false
@@ -74,6 +76,7 @@ final class PromptSession: ObservableObject {
         isGenerating = false
         generationStartedAt = nil
         errorMessage = nil
+        errorDetail = nil
         notice = nil
         noticeIsSuccess = false
         suggestsPlus = false
@@ -99,6 +102,7 @@ final class PromptSession: ObservableObject {
         isGenerating = false
         generationStartedAt = nil
         errorMessage = nil
+        errorDetail = nil
         notice = nil
         noticeIsSuccess = false
         needsSetup = false
@@ -280,6 +284,7 @@ final class PromptController: NSObject, NSWindowDelegate {
         session.browsingIndex = index
         session.browsingCount = saved.count
         session.errorMessage = nil
+        session.errorDetail = nil
         session.notice = nil
         session.suggestsPlus = false
         return true
@@ -512,6 +517,7 @@ final class PromptController: NSObject, NSWindowDelegate {
         rollBackGeneration()
         session.suggestsPlus = false
         session.errorMessage = message
+        session.errorDetail = nil
         announce(message)
     }
 
@@ -523,6 +529,7 @@ final class PromptController: NSObject, NSWindowDelegate {
         session.streamingResult = ""
         session.streamingAnswer = ""
         session.errorMessage = nil
+        session.errorDetail = nil
         session.notice = nil
         session.screenshotSkipped = false
         session.isGenerating = true
@@ -692,14 +699,15 @@ final class PromptController: NSObject, NSWindowDelegate {
                         ? String(localized: "Stopped after 1 minute. Review the text before inserting it.", bundle: .app)
                         : String(localized: "The reply stopped arriving and may be incomplete. Review it before inserting it.", bundle: .app)
                 } else {
-                    let message = llmError?.localizedMessage ?? error.localizedDescription
-                    session.debug?.error = message
+                    let presentation = llmError?.localizedPresentation ?? (message: error.localizedDescription, detail: nil)
+                    session.debug?.error = presentation.detail.map { "\(presentation.message) (\($0))" } ?? presentation.message
                     trace?.event(
                         "failed",
-                        "outcome=failed total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(message))"
+                        "outcome=failed total_ms=\(Self.millis(since: submitted)) error=\(DebugTrace.quote(presentation.message))"
                     )
                     logTiming(outcome: "failed", firstTextAfter: firstTextAfter, total: requestStartedAt.duration(to: .now))
-                    fail(message)
+                    fail(presentation.message)
+                    session.errorDetail = presentation.detail
                     return
                 }
             }
@@ -899,6 +907,7 @@ final class PromptController: NSObject, NSWindowDelegate {
             let format = String(localized: "%@ is no longer open, so Feather can't insert the reply. Copy it instead.", bundle: .app)
             let message = String(format: format, locale: .current, session.insertTarget ?? session.context.appName ?? "")
             session.errorMessage = message
+            session.errorDetail = nil
             announce(message)
         }
     }
@@ -916,6 +925,7 @@ final class PromptController: NSObject, NSWindowDelegate {
         noticeTask?.cancel()
         noticeTask = nil
         session.errorMessage = nil
+        session.errorDetail = nil
         session.noticeIsSuccess = true
         guard explanation == nil else {
             session.notice = explanation

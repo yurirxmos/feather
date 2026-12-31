@@ -116,6 +116,15 @@ struct PromptView: View {
                     .foregroundStyle(.red.opacity(0.95))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let detail = session.errorDetail {
+                // Provider text is plain data: verbatim Text (never markdown/link parsing) and hidden
+                // from assistive tech because only the main message is announced.
+                Text(verbatim: detail)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
             if let notice = session.notice {
                 Label(notice, systemImage: session.noticeIsSuccess ? "checkmark.circle" : "info.circle")
                     .font(.callout)

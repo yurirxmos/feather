@@ -67,6 +67,8 @@ type PanelState = {
   isGenerating: boolean;
   generationStartedAt: number | null;
   errorMessage: string | null;
+  /** Sanitized provider text under `errorMessage`; decorative for assistive tech. */
+  errorDetail: string | null;
   notice: string | null;
   /** Whether `notice` reports something done, such as a copy, rather than something to review. */
   noticeIsSuccess: boolean;
@@ -445,6 +447,10 @@ export async function startPanel(root: HTMLElement): Promise<void> {
       const warning = rowIcon("info");
       warning.classList.add("status-icon");
       below.push(h("p", { class: "error" }, warning, h("span", {}, state.errorMessage)));
+      if (state.errorDetail) {
+        // Provider text is untrusted plain data: h() sets it as a text node, never HTML.
+        below.push(h("p", { class: "error-detail", "aria-hidden": "true" }, state.errorDetail));
+      }
     }
     if (state.notice) {
       const glyph = rowIcon(state.noticeIsSuccess ? "success" : "info");
@@ -590,7 +596,7 @@ export async function startPanel(root: HTMLElement): Promise<void> {
     restoreToken = initial.restoreToken;
     apply(initial);
   } catch (error) {
-    apply({ ...state, errorMessage: String(error) });
+    apply({ ...state, errorMessage: String(error), errorDetail: null });
   }
 }
 
@@ -611,6 +617,7 @@ const EMPTY_STATE: PanelState = {
   isGenerating: false,
   generationStartedAt: null,
   errorMessage: null,
+  errorDetail: null,
   notice: null,
   noticeIsSuccess: false,
   needsSetup: false,

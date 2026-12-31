@@ -103,6 +103,12 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Windows disabled Feather in Task Manager > Startup. Enable it there.", "O Windows desativou o Feather em Gerenciador de Tarefas > Inicialização. Ative-o por lá."),
     ("Your organization's policy disabled Feather at login.", "A política da sua organização desativou o Feather ao ligar o computador."),
     ("Windows did not enable Feather at login.", "O Windows não ativou o Feather ao ligar o computador."),
+    ("The provider rejected the request. Check the model or settings and try again.", "O provedor recusou a solicitação. Confira o modelo ou as configurações e tente de novo."),
+    ("The provider account is out of credit. Check your billing with the provider.", "A conta do provedor está sem crédito. Confira a cobrança com o provedor."),
+    ("The provider refused this request. Check your plan or API key in Settings.", "O provedor recusou esta solicitação. Confira seu plano ou sua chave de API nas Configurações."),
+    ("You've used up this period's allowance. It resets when your plan renews.", "Você usou a cota deste período. Ela volta quando o seu plano renovar."),
+    ("The provider couldn't complete the request. Try again in a moment.", "O provedor não conseguiu concluir a solicitação. Tente de novo em instantes."),
+    ("The provider could not finish the reply. Try again.", "O provedor não conseguiu terminar a resposta. Tente de novo."),
 ];
 
 #[cfg(test)]

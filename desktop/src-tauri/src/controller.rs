@@ -170,6 +170,8 @@ pub struct PanelState {
     /// Milliseconds since the Unix epoch.
     generation_started_at: Option<u64>,
     error_message: Option<String>,
+    /// Optional technical line under `error_message`, sanitized and truncated; never announced.
+    error_detail: Option<String>,
     notice: Option<String>,
     /// Whether `notice` reports something done, such as a copy, rather than something to review.
     notice_is_success: bool,
@@ -219,6 +221,7 @@ struct Session {
     is_generating: bool,
     generation_started_at: Option<u64>,
     error_message: Option<String>,
+    error_detail: Option<String>,
     notice: Option<String>,
     notice_is_success: bool,
     needs_setup: bool,
@@ -289,6 +292,7 @@ impl Session {
         self.is_generating = false;
         self.generation_started_at = None;
         self.error_message = None;
+        self.error_detail = None;
         self.notice = None;
         self.notice_is_success = false;
         self.suggests_plus = false;
@@ -353,6 +357,7 @@ impl Session {
             is_generating: self.is_generating,
             generation_started_at: self.generation_started_at,
             error_message: self.error_message.clone(),
+            error_detail: self.error_detail.clone(),
             notice: self.notice.clone(),
             notice_is_success: self.notice_is_success,
             needs_setup: self.needs_setup,
@@ -914,6 +919,7 @@ impl PromptController {
         session.browsing_index = index;
         session.browsing_count = count;
         session.error_message = None;
+        session.error_detail = None;
         session.notice = None;
         session.suggests_plus = false;
         self.publish(&inner);
@@ -952,6 +958,7 @@ impl PromptController {
         session.streaming_result.clear();
         session.streaming_answer.clear();
         session.error_message = None;
+        session.error_detail = None;
         session.notice = None;
         session.screenshot_skipped = false;
         session.suggests_plus = mode == Mode::TypeAssist && settings.plus_enabled && turn::looks_like_question(&session.last_instruction);
@@ -1239,11 +1246,15 @@ impl PromptController {
                     }
                 }
                 (Err(error), _) => {
-                    let message = error.message();
+                    let (message, detail) = error.presentation();
                     if let Some(debug) = inner.session.debug.as_mut() {
-                        debug.error = Some(message.clone());
+                        debug.error = Some(match &detail {
+                            Some(detail) => format!("{message} ({detail})"),
+                            None => message.clone(),
+                        });
                     }
                     Self::fail(&mut inner.session, message);
+                    inner.session.error_detail = detail;
                     // The retry after an echo failed; the echo itself is never shown.
                     if guard.echo_report().is_some() {
                         "echo_retry_failed"
@@ -1393,6 +1404,7 @@ impl PromptController {
         session.roll_back_generation();
         session.suggests_plus = false;
         session.error_message = Some(message);
+        session.error_detail = None;
     }
 
     pub fn insert(&self) {
@@ -1444,6 +1456,7 @@ impl PromptController {
                     t("{app} is no longer open, so Feather can't insert the reply. Copy it instead.")
                         .replace("{app}", app_name.as_deref().unwrap_or_default()),
                 );
+                inner.session.error_detail = None;
                 self.publish(&inner);
             }
             _ => {
@@ -1476,6 +1489,7 @@ impl PromptController {
         let fades = explanation.is_none();
         let notice = explanation.unwrap_or_else(|| t("Copied to clipboard."));
         inner.session.error_message = None;
+        inner.session.error_detail = None;
         inner.session.notice_is_success = true;
         inner.session.notice = Some(notice.clone());
         self.publish(&inner);
