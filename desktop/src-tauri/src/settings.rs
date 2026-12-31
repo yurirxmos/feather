@@ -32,8 +32,8 @@ pub mod key {
     /// Whether the first-run welcome guide has been finished or dismissed. Absent until the guide has
     /// run once; `onboarding_completed` treats an absent value as not done.
     pub const ONBOARDING_COMPLETED: &str = "onboardingCompleted";
-    /// Whether Feather has turned on starting at login, which it does once per install so that
-    /// turning it off later sticks. Not shown in Settings.
+    /// Legacy from when Feather turned on starting at login by default on first launch. Kept so
+    /// old settings files stay readable; nothing registers autostart from it anymore.
     pub const LAUNCH_AT_LOGIN_DEFAULT_APPLIED: &str = "launchAtLoginDefaultApplied";
     /// Development override for the Feather Plus server. Not shown in Settings.
     pub const PLUS_BASE_URL: &str = "plusBaseURL";

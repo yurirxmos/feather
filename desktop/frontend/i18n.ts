@@ -32,9 +32,11 @@ export const PT_BR: Record<string, string> = {
   Finish: "Concluir",
   "Step {current} of {total}": "Etapa {current} de {total}",
   "Connect a provider": "Conecte um provedor",
-  "Connect a provider to continue.": "Conecte um provedor para continuar.",
-  "Choose how Feather gets its replies. You can change this later in Settings.":
-    "Escolha como o Feather obtém as respostas. Você pode mudar isso depois nas Configurações.",
+  "Choose how Feather gets its replies, or continue and connect later in Settings.":
+    "Escolha como o Feather obtém as respostas, ou continue e conecte depois nas Configurações.",
+  "Connect a provider in Settings to try it out.": "Conecte um provedor nas Configurações para experimentar.",
+  "Use your own API key or Feather Plus. You can change this later in Settings.":
+    "Use sua própria chave de API ou o Feather Plus. Você pode mudar isso depois nas Configurações.",
   "Try it out": "Experimente",
   "Click the box below, then press {shortcut}. Say what you want, and Feather writes it here.":
     "Clique na caixa abaixo e aperte {shortcut}. Diga o que você quer e o Feather escreve aqui.",

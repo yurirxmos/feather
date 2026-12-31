@@ -91,12 +91,12 @@
         }
       }
     },
-    "Choose how Feather gets its replies. You can change this later in Settings.": {
+    "Choose how Feather gets its replies, or continue and connect later in Settings.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha como o Feather obtém as respostas. Você pode mudar isso depois nas Configurações."
+            "value": "Escolha como o Feather obtém as respostas, ou continue e conecte depois nas Configurações."
           }
         }
       }
@@ -121,12 +121,12 @@
         }
       }
     },
-    "Connect a provider to continue.": {
+    "Connect a provider in Settings to try it out.": {
       "localizations": {
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conecte um provedor para continuar."
+            "value": "Conecte um provedor nas Configurações para experimentar."
           }
         }
       }

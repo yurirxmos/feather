@@ -12,6 +12,9 @@ struct ConnectionSettingsView: View {
     let openPlus: () -> Void
     /// Tells the window that credentials changed, so the sidebar can update.
     let credentialsChanged: () -> Void
+    /// In the welcome guide: hides the Model section and the secondary row menus, keeping the
+    /// provider choices, key entry and Feather Plus sign-in.
+    var isOnboarding: Bool = false
 
     @AppStorage(SettingsKey.connection) private var connection: ConnectionKind = .openCodeGo
     @AppStorage(SettingsKey.model) private var model = OpenCodeGoProvider.defaultModel
@@ -73,8 +76,8 @@ struct ConnectionSettingsView: View {
                     .sectionFooter()
             }
 
-            // Feather Plus chooses its reply mode in the Account section instead.
-            if setUp.contains(connection), connection != .featherPlus {
+            // Feather Plus chooses its reply mode in the Account section instead. The guide hides it.
+            if !isOnboarding, setUp.contains(connection), connection != .featherPlus {
                 Section {
                     modelEditor
                 } header: {
@@ -270,7 +273,7 @@ struct ConnectionSettingsView: View {
                         .controlSize(.small)
                         .pointingHandCursor()
                 }
-                actions(kind)
+                if !isOnboarding { actions(kind) }
             }
         }
     }

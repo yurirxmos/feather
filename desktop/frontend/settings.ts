@@ -501,19 +501,28 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     return { featherPlus: t("Feather Plus"), openAI: t("OpenAI"), claude: t("Claude"), openCodeGo: t("OpenCode Go") }[id];
   }
 
-  function connection(): HTMLElement[] {
+  /**
+   * The Connection pane. `compact` is the welcome guide's shorter version: it hides the Model
+   * section and the secondary provider menus, keeping the Plus card, the provider rows and the
+   * key entry unchanged. Settings > Connection uses the full version.
+   */
+  function connection(compact = false): HTMLElement[] {
     const views: HTMLElement[] = [];
     // Feather Plus is set apart above the free providers.
-    if (providers().includes("featherPlus")) views.push(group(null, [plusCard()]));
+    if (providers().includes("featherPlus")) views.push(group(null, [plusCard(compact)]));
     views.push(
       group(
         t("Free plan"),
-        freeRows(),
-        footnote(t("Use your own OpenAI, Claude, or OpenCode Go API key. Keys are stored in your system's secure credential storage.")),
+        freeRows(compact),
+        footnote(
+          compact
+            ? t("Use your own API key or Feather Plus. You can change this later in Settings.")
+            : t("Use your own OpenAI, Claude, or OpenCode Go API key. Keys are stored in your system's secure credential storage."),
+        ),
       ),
     );
-    // Feather Plus picks its own model, so there is nothing to choose.
-    if (isSetUp(settings.connection) && settings.connection !== "featherPlus") {
+    // Feather Plus picks its own model, so there is nothing to choose. The guide hides this.
+    if (!compact && isSetUp(settings.connection) && settings.connection !== "featherPlus") {
       views.push(group(t("Model"), [modelEditor()], modelFootnote()));
     }
     if (authError) views.push(error(authError));
@@ -521,14 +530,14 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   }
 
   /** Ready providers first; the ones still to set up below them, dimmed. */
-  function freeRows(): HTMLElement[] {
+  function freeRows(compact = false): HTMLElement[] {
     const free: Connection[] = ["openAI", "claude", "openCodeGo"];
     const ready = free.filter(isSetUp);
     const pending = free.filter((id) => !isSetUp(id));
-    return [...ready, ...pending].map(providerRow);
+    return [...ready, ...pending].map((id) => providerRow(id, compact));
   }
 
-  function plusCard(): HTMLElement {
+  function plusCard(compact = false): HTMLElement {
     const setUpAlready = isSetUp("featherPlus");
     const perks = setUpAlready
       ? null
@@ -550,19 +559,19 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           h("strong", {}, t("Feather Plus")),
           h("small", {}, setUpAlready ? providerDetail("featherPlus") : t("No API key, and it also answers questions. Paid plan.")),
         ),
-        providerAccessory("featherPlus"),
+        providerAccessory("featherPlus", compact),
       ),
       perks,
     );
   }
 
-  function providerRow(id: Connection): HTMLElement {
+  function providerRow(id: Connection, compact = false): HTMLElement {
     const main = h(
       "div",
       { class: isSetUp(id) || id === "featherPlus" ? "row provider" : "row provider pending" },
       providerIcon(id),
       h("span", { class: "label" }, h("span", {}, providerName(id)), h("small", { class: id !== "featherPlus" && isSetUp(id) ? "mono" : "" }, providerDetail(id))),
-      providerAccessory(id),
+      providerAccessory(id, compact),
     );
     if (editingKey === id) return h("div", { class: "provider-group" }, main, keyForm(id));
     return main;
@@ -613,7 +622,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
    * The row's actions: a labelled Set Up, Use, or In use state, a Choose a plan button while a
    * signed-in account has no plan, and the ⋯ menu for the rest.
    */
-  function providerAccessory(id: Connection): HTMLElement {
+  function providerAccessory(id: Connection, compact = false): HTMLElement {
     const busy = id === "featherPlus" && signingIn === "plus";
     if (busy) {
       return h(
@@ -661,7 +670,8 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         t("Use"),
       );
     }
-    return h("span", { class: "inline row-actions" }, status, ...providerActions(id));
+    // The guide hides the secondary menu (Replace/Remove Key/Manage); Settings keeps it.
+    return h("span", { class: "inline row-actions" }, status, ...(compact ? [] : providerActions(id)));
   }
 
   /**
@@ -1198,19 +1208,37 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     };
 
     let body: HTMLElement[];
-    let canContinue = true;
     if (name === "welcome") {
+      const launchAtLogin = h("input", {
+        type: "checkbox",
+        id: "onboarding-launch-at-login",
+        checked: settings.launchAtLogin,
+        onchange: (event) => {
+          // The guide starts unchecked; the system can refuse, so on failure re-render with the
+          // state it reports, like the toggle in Settings.
+          void set("launchAtLogin", (event.target as HTMLInputElement).checked).catch(render);
+        },
+      });
       body = [
         h("div", { class: "welcome-icon", "aria-hidden": "true" }, featherIcon("feather-mark")),
         h("h1", {}, t("Welcome to Feather")),
         h("p", { class: "lead" }, t("Press a shortcut anywhere. Feather reads what is on your screen, writes a reply, and pastes it into the field you are typing in.")),
+        h(
+          "div",
+          { class: "card onboarding-login" },
+          h(
+            "label",
+            { class: "row toggle", for: "onboarding-launch-at-login" },
+            h("span", { class: "label" }, t("Open Feather at login"), h("small", {}, t("Starts Feather in the background when you sign in to your computer."))),
+            launchAtLogin,
+          ),
+        ),
       ];
     } else if (name === "connect") {
-      canContinue = isConnected();
       body = [
         h("h1", {}, t("Connect a provider")),
-        h("p", { class: "lead" }, t("Choose how Feather gets its replies. You can change this later in Settings.")),
-        ...connection(),
+        h("p", { class: "lead" }, t("Choose how Feather gets its replies, or continue and connect later in Settings.")),
+        ...connection(true),
       ];
     } else {
       body = [
@@ -1222,6 +1250,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
             ? t("Click the box below, then open Feather from its tray menu or your own shortcut. Say what you want, and Feather writes it here.")
             : t("Click the box below, then press {shortcut}. Say what you want, and Feather writes it here.", { shortcut }),
         ),
+        ...(isConnected() ? [] : [footnote(t("Connect a provider in Settings to try it out."))]),
         h("div", { class: "card" }, sample),
         ...[shortcutNote()].filter((note): note is HTMLElement => note !== null),
         footnote(t("Nothing is captured until you press the shortcut, and the context is discarded when the panel closes.")),
@@ -1229,9 +1258,10 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     }
 
     const back = step > 0 ? h("button", { type: "button", onclick: go(step - 1) }, t("Back")) : h("span");
+    // The guide can finish without a provider connected; Settings > Connection shows what is missing.
     const next = h(
       "button",
-      { type: "button", class: "primary", disabled: !canContinue, onclick: last ? () => void finishOnboarding() : go(step + 1) },
+      { type: "button", class: "primary", onclick: last ? () => void finishOnboarding() : go(step + 1) },
       name === "welcome" ? t("Get Started") : last ? t("Finish") : t("Continue"),
     );
     wizardView.replaceChildren(
@@ -1240,7 +1270,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         "footer",
         { class: "onboarding-footer" },
         back,
-        h("span", { class: "secondary" }, !canContinue ? t("Connect a provider to continue.") : t("Step {current} of {total}", { current: step + 1, total: STEPS.length })),
+        h("span", { class: "secondary" }, t("Step {current} of {total}", { current: step + 1, total: STEPS.length })),
         next,
       ),
     );
