@@ -81,7 +81,7 @@ jobs:
 
       - name: Pack the unsigned placeholder MSIX
         working-directory: desktop
-        run: pwsh -File scripts/pack-msix.ps1 -SkipBuild -WinApp winapp
+        run: pwsh -File scripts/pack-msix.ps1 -WinApp winapp
 
       - name: Verify the unsigned artifact
         shell: pwsh
