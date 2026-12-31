@@ -204,15 +204,19 @@ body.panel-body #app { height: 100vh; display: flex; flex-direction: column; jus
 .section.selected { background: var(--selected); font-weight: 600; }
 .section-title { flex: 1; }
 .section-icon {
-  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px;
-  color: #fff; font-size: 12px;
+  display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px;
+  color: #fff;
 }
 .section-icon.general { background: linear-gradient(#9ca3af, #6b7280); }
 .section-icon.replies { background: linear-gradient(#4ade80, #16a34a); }
 .section-icon.skills { background: linear-gradient(#fbbf24, #d97706); }
 .section-icon.connection { background: linear-gradient(#60a5fa, #2563eb); }
 .section-icon.system { background: linear-gradient(#818cf8, #4f46e5); }
-.section-icon .glyph { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.section-icon .glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* Windows High Contrast drops the gradient fills, so the square gets an outline to stay visible. */
+@media (forced-colors: active) {
+  .section-icon { border: 1px solid CanvasText; }
+}
 .attention { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
 .sidebar-foot { display: grid; }
 .sidebar-action.quit { border-top: 1px solid var(--line); }

@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { h, featherIcon, moreIcon, personIcon, rowIcon, sparkleIcon } from "./dom";
+import { h, featherIcon, moreIcon, personIcon, rowIcon, sectionIcon, sparkleIcon } from "./dom";
 import { formatDate, t } from "./i18n";
 // The original logos, shared with the macOS app (its `ProviderLogos` resources).
 import openAILogo from "../../Sources/Feather/ProviderLogos/openai_logo.svg";
@@ -180,7 +180,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
                   void refreshCredentials();
                 },
               },
-              h("span", { class: `section-icon ${item}`, "aria-hidden": "true" }, sectionGlyph(item)),
+              h("span", { class: `section-icon ${item}`, "aria-hidden": "true" }, sectionIcon(item)),
               h("span", { class: "section-title" }, title(item)),
               item === "connection" && !isConnected() ? h("span", { class: "attention", title: t("Needs attention") }) : null,
             ),
@@ -1280,10 +1280,6 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
   if (settings.connection === "openAI") loadOpenaiModels();
   if (settings.connection === "claude") loadClaudeModels();
   if (settings.plusEnabled) loadAccount();
-}
-
-function sectionGlyph(section: Section): Node {
-  return document.createTextNode({ general: "⚙", replies: "❝", skills: "✦", connection: "⇄", system: "⛨" }[section]);
 }
 
 function group(title: string | null, rows: HTMLElement[], foot: HTMLElement | null = null): HTMLElement {
