@@ -8,11 +8,11 @@ use tauri::menu::{IconMenuItem, IconMenuItemBuilder, MenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
-#[cfg(all(feature = "desktop", not(windows)))]
-use tauri_plugin_dialog::MessageDialogButtons;
 #[cfg(feature = "desktop")]
-use tauri_plugin_dialog::MessageDialogKind;
+use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(feature = "desktop")]
+use tauri_plugin_opener::OpenerExt;
 #[cfg(feature = "desktop")]
 use tauri_plugin_updater::UpdaterExt;
 
@@ -201,7 +201,8 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
 /// Checks for an update. On Windows, any check downloads and verifies the update, which is installed
 /// when the user quits (`updates.rs`). On Linux, a background check, which runs on every launch,
 /// installs the update and restarts without asking; a check the user asked for from the menu asks
-/// first. A check from the menu also reports that Feather is up to date or that the check failed.
+/// first. A check from the menu also reports that Feather is up to date, that this platform has no
+/// automatic update, or that the check failed.
 #[cfg(feature = "desktop")]
 pub fn check_for_updates(app: AppHandle, interactive: bool) {
     debug_assert_eq!(update_source(), UpdateSource::Feed(UPDATE_FEED_URL));
@@ -297,6 +298,19 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
                 app.dialog().message(t("Feather is up to date.")).title("Feather").show(|_| {});
             }
             Err(error) if interactive => {
+                if let Some(url) = crate::manual_update::link(&error) {
+                    let app_for_link = app.clone();
+                    app.dialog()
+                        .message(t("No automatic update is available for this computer. You can get new versions from the download page."))
+                        .title("Feather")
+                        .buttons(MessageDialogButtons::OkCancelCustom(t("Open Download Page"), t("Later")))
+                        .show(move |open| {
+                            if open {
+                                let _ = app_for_link.opener().open_url(url, None::<&str>);
+                            }
+                        });
+                    return;
+                }
                 let message = match error {
                     // The latest release has no update manifest yet: a new version is still being
                     // published, which takes a few minutes.
@@ -336,5 +350,17 @@ mod tests {
         {
             assert_eq!(update_source(), UpdateSource::Store);
         }
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn only_a_missing_platform_offers_the_download_page() {
+        use crate::manual_update::link;
+        use tauri_plugin_updater::Error;
+
+        let missing = Error::TargetsNotFound(vec!["windows-x86_64-nsis".into(), "windows-x86_64".into()]);
+        assert_eq!(link(&missing), Some("https://feather.rxmos.dev/download"));
+        assert_eq!(link(&Error::ReleaseNotFound), None);
+        assert_eq!(link(&Error::Network("offline".into())), None);
     }
 }

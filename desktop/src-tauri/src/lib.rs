@@ -6,6 +6,8 @@ mod core;
 mod credentials;
 mod i18n;
 mod insert;
+#[cfg(feature = "desktop")]
+mod manual_update;
 // Only the stub for development machines leaves the shared helpers unused.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod platform;
