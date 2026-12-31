@@ -87,6 +87,124 @@ public enum LLMError: Error, Equatable, Sendable {
     case network
 }
 
+extension LLMError {
+    /// The technical line shown under the panel's error; at most this many characters.
+    public static let maxDetailCharacters = 300
+
+    /// Whether a 429's provider text means the period allowance is spent (not a short rate limit).
+    /// Only used to choose the friendly wording; the HTTP status remains the source of truth.
+    public static func isQuotaMessage(_ message: String?) -> Bool {
+        guard let message else { return false }
+        let normalized = message.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let phrases = [
+            "monthly allowance",
+            "allowance spent",
+            "allowance exhausted",
+            "allowance exceeded",
+            "quota exceeded",
+            "quota exhausted",
+            "insufficient quota",
+            "insufficient_quota",
+            "out of quota",
+            "usage limit reached",
+            "monthly limit reached",
+        ]
+        return phrases.contains { normalized.contains($0) }
+    }
+
+    /// Builds the technical detail for an HTTP status and provider message, then sanitizes it.
+    public static func httpDetail(status: Int, message: String?) -> String? {
+        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let raw = trimmed.isEmpty ? "HTTP \(status)" : "\(status): \(trimmed)"
+        return sanitizedDetail(raw)
+    }
+
+    /// Cleans provider text for the secondary line: removes control and bidi/zero-width characters,
+    /// collapses whitespace, redacts echoed credentials, and truncates by characters (never bytes).
+    public static func sanitizedDetail(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        var cleaned = String.UnicodeScalarView()
+        var pendingSpace = false
+        for scalar in raw.unicodeScalars {
+            let value = scalar.value
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                if !cleaned.isEmpty { pendingSpace = true }
+                continue
+            }
+            if CharacterSet.controlCharacters.contains(scalar) || isBidiOrZeroWidth(value) { continue }
+            if pendingSpace {
+                cleaned.append(" ")
+                pendingSpace = false
+            }
+            cleaned.append(scalar)
+        }
+        let text = String(cleaned).trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return nil }
+
+        var masked: [String] = []
+        var redactNext = false
+        for word in text.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+            if redactNext {
+                masked.append("[redacted]")
+                redactNext = false
+                continue
+            }
+            if word.lowercased() == "bearer" {
+                masked.append(word)
+                redactNext = true
+                continue
+            }
+            masked.append(maskWord(word))
+        }
+        let joined = masked.joined(separator: " ")
+        guard !joined.isEmpty else { return nil }
+        let truncated: String
+        if joined.count > maxDetailCharacters {
+            truncated = String(joined.prefix(maxDetailCharacters - 1)) + "…"
+        } else {
+            truncated = joined
+        }
+        let trimmed = truncated.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func isBidiOrZeroWidth(_ value: UInt32) -> Bool {
+        value == 0x061C || (0x200B...0x200F).contains(value) || (0x202A...0x202E).contains(value)
+            || (0x2066...0x2069).contains(value) || value == 0xFEFF
+    }
+
+    /// Redacts credential-looking tokens a provider might echo back: `key=value` with a secret-like
+    /// key, `sk-...`, and long opaque tokens. Ordinary words are left alone.
+    private static func maskWord(_ word: String) -> String {
+        if let equals = word.firstIndex(of: "=") {
+            let name = String(word[..<equals])
+            let value = String(word[word.index(after: equals)...])
+            let lower = name.lowercased()
+            let secretKey = ["key", "token", "secret", "password", "authorization", "auth"].contains { lower.contains($0) }
+            if secretKey && !value.isEmpty { return "\(name)=[redacted]" }
+        }
+        let lower = word.lowercased()
+        if lower.hasPrefix("sk-") && word.count >= 8 { return "[redacted]" }
+        var allowed = true
+        var hasAlphanumeric = false
+        for scalar in word.unicodeScalars {
+            let value = scalar.value
+            let alphanumeric = (48...57).contains(value) || (65...90).contains(value) || (97...122).contains(value)
+            let symbol = value == 46 || value == 95 || value == 126 || value == 43 || value == 47 || value == 45 || value == 61
+            if alphanumeric {
+                hasAlphanumeric = true
+            } else if !symbol {
+                allowed = false
+                break
+            }
+        }
+        if word.count >= 24 && allowed && hasAlphanumeric {
+            return "[redacted]"
+        }
+        return word
+    }
+}
+
 public enum ConnectionKind: String, CaseIterable, Sendable {
     case openCodeGo
     case openAI

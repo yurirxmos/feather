@@ -1931,6 +1931,66 @@
         }
       }
     },
+    "The provider rejected the request. Check the model or settings and try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O provedor recusou a solicitação. Confira o modelo ou as configurações e tente de novo."
+          }
+        }
+      }
+    },
+    "The provider account is out of credit. Check your billing with the provider.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conta do provedor está sem crédito. Confira a cobrança com o provedor."
+          }
+        }
+      }
+    },
+    "The provider refused this request. Check your plan or API key in Settings.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O provedor recusou esta solicitação. Confira seu plano ou sua chave de API nas Configurações."
+          }
+        }
+      }
+    },
+    "You've used up this period's allowance. It resets when your plan renews.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você usou a cota deste período. Ela volta quando o seu plano renovar."
+          }
+        }
+      }
+    },
+    "The provider couldn't complete the request. Try again in a moment.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O provedor não conseguiu concluir a solicitação. Tente de novo em instantes."
+          }
+        }
+      }
+    },
+    "The provider could not finish the reply. Try again.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O provedor não conseguiu terminar a resposta. Tente de novo."
+          }
+        }
+      }
+    },
     "The reply stopped arriving. Try again.": {
       "localizations": {
         "pt-BR": {
