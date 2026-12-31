@@ -67,7 +67,12 @@ const TRANSLATIONS: &[(&str, &str)] = &[
     ("Install", "Instalar"),
     ("Later", "Depois"),
     ("Keep your message under 5,000 characters.", "Mantenha sua mensagem com menos de 5.000 caracteres."),
+    (
+        "No automatic update is available for this computer. You can get new versions from the download page.",
+        "Nenhuma atualização automática está disponível para este computador. Você pode baixar novas versões na página de download.",
+    ),
     ("Open ({shortcut})", "Abrir ({shortcut})"),
+    ("Open Download Page", "Abrir página de download"),
     ("Quit", "Sair do Feather"),
     ("Request failed with status {status}.", "A requisição falhou com status {status}."),
     (
