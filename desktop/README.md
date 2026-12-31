@@ -87,8 +87,12 @@ coexistence with the direct installer, and the Store submission test checklist.
 
 ## Release
 
-`.github/workflows/release-desktop.yml` builds the Windows installer and the Linux AppImage for
-every `v*` tag and attaches them, with the `latest-desktop.json` update feed, to the release the
-macOS workflow publishes. Updates are signed with the `TAURI_SIGNING_PRIVATE_KEY` secret and
-verified with the public key in `src-tauri/tauri.conf.json`; the AppImage updates itself the same
-way. The Windows installer is not code-signed yet, so SmartScreen warns on first install.
+`.github/workflows/release-macos.yml` builds the Windows installer and the Linux AppImage and
+publishes them, with the `latest-desktop.json` update feed, in the same release as the macOS app
+(see [Releasing](../.github/RELEASING.md)). Updates are signed with the `TAURI_SIGNING_PRIVATE_KEY`
+secret and verified with the public key in `src-tauri/tauri.conf.json`; the AppImage updates itself
+the same way.
+
+The Windows installer is not code-signed yet, so SmartScreen warns on first install. Until it is,
+the update feed leaves Windows out: installed Windows apps do not update themselves, "Check for
+Updates…" reports an error, and new versions have to be downloaded.

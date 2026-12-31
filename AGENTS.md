@@ -22,16 +22,21 @@ platform. When a change cannot be mirrored, say so and explain why.
 - Build and test from the repository root: `swift build`, `swift test`.
 - Single test: `swift test --filter SSEParserTests` (or `--filter SSEParserTests/testParsesEventAndData`).
 - `scripts/bundle.sh` builds `dist/Feather.app`; set `CODESIGN_IDENTITY` before running it.
-- Releases come only from `v*` tags (`.github/workflows/release-macos.yml`); every published
-  release reaches installed apps through Sparkle, which reads
+- Releases come only from `.github/workflows/release-macos.yml`, which builds the macOS, Windows,
+  and Linux apps. The owner pushes a `v*` tag for a commit on main, starts the workflow from main
+  with that tag, and approves its jobs; see `.github/RELEASING.md`. Pushing a tag alone releases
+  nothing. Never rename that file: its run number is the build number Sparkle compares.
+- Published assets are never replaced. To fix a bad release, publish a new version.
+- Pin every GitHub Action to a full commit SHA, with its version in a comment. Update pins by hand.
+- Every published release reaches installed Mac apps through Sparkle, which reads
   `releases/latest/download/appcast-<arch>.xml`. Keep publishing full releases (not
   prereleases) with both `appcast-arm64.xml` and `appcast-x86_64.xml`, or installs stop updating.
 - Every new release needs release notes written as a changelog: say what the previous version
   had and what changed in this one (features added, fixes, and anything removed or behaving
   differently), compared against the previous `v*` tag (`git log <previous-tag>..HEAD`). Put them
   in the GitHub release body, and write them in en-us. The website's download page links to them.
-  - The macOS workflow creates the release with a generic body, so after pushing the tag, wait
-    for both release workflows to finish (`gh run list`), then replace the body:
+  - The workflow creates the release with a generic body, so wait for it to finish
+    (`gh run list`), then replace the body:
     `gh release edit v<version> --notes-file <file>`. Do this for every release.
   - Follow the shape of the previous release's notes (`gh release view <previous-tag>`): an
     **Install** section for Mac, Windows, and Linux, **What the previous version had**, **What
@@ -46,9 +51,9 @@ platform. When a change cannot be mirrored, say so and explain why.
   new certificate resets users' Accessibility and Screen Recording grants, and a new EdDSA key
   makes installed apps reject every update. Releases up to v0.4.0 used a self-signed certificate
   (`RELEASE_CERTIFICATE_*`); moving to Developer ID reset those grants once.
-- `desktop/` is the Windows and Linux app (Tauri); see `desktop/AGENTS.md`. The same `v*` tag
-  runs `.github/workflows/release-desktop.yml`, which attaches its installers and
-  `latest-desktop.json` to the release the macOS workflow publishes, and never creates one.
+- `desktop/` is the Windows and Linux app (Tauri); see `desktop/AGENTS.md`. The release
+  workflow publishes its installers and `latest-desktop.json` together with the macOS assets. The
+  feed offers the Windows installer only when its code signature is valid. Never weaken that check.
 - Only `FeatherCore` has unit tests. AppKit, Accessibility, and ScreenCaptureKit changes must be
   verified manually by running the bundled app.
 - `swift build` prints known Swift 6 `Sendable` warnings (e.g. `NSEvent` in `PromptController`); the

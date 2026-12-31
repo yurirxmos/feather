@@ -178,7 +178,7 @@ with a certificate from the [SignPath Foundation](https://signpath.org).
 
 - **Authors, reviewers, and approvers:** [Yuri Ramos](https://github.com/yurirxmos) is the only
   maintainer and holds all three roles. Every release is built by the public
-  [GitHub Actions workflow](.github/workflows/release-desktop.yml) from a `v*` tag, and signed
+  [GitHub Actions workflow](.github/workflows/release-macos.yml) from a `v*` tag, and signed
   only after it is approved.
 - **Privacy:** Feather reads your screen context only when you press the shortcut, and sends it
   only to the provider you chose (OpenCode Go, OpenAI, Claude, or Feather Plus) to generate the reply.
@@ -248,12 +248,13 @@ Set `VERSION` to override the app version embedded in the bundle:
 VERSION=1.0.0 scripts/bundle.sh
 ```
 
-Local builds leave the updater off. To publish a release, push a version tag; the
-`Release macOS` workflow builds both architectures, signs them, and publishes the
-disk images with a signed Sparkle feed per architecture:
+Local builds leave the updater off. To publish a release, the owner pushes a version
+tag for a commit on `main` and starts the `Release` workflow with it. The workflow builds and signs
+every app and publishes them together (see [Releasing](.github/RELEASING.md)):
 
 ```sh
 git tag v0.1.7 && git push origin v0.1.7
+gh workflow run release-macos.yml --ref main -f tag=v0.1.7
 ```
 
 ## Development
