@@ -93,6 +93,53 @@ export function moreIcon(): SVGSVGElement {
 }
 
 /**
+ * The Settings sidebar icons, on a 20x20 grid with the same outline style as the SF Symbols the
+ * macOS app uses: `gearshape` (general), `text.bubble` (replies), a sparkle (skills), `network`
+ * (connection), and `lock.shield` (system). Static markup only, drawn white via `currentColor`.
+ */
+export function sectionIcon(name: "general" | "replies" | "skills" | "connection" | "system"): SVGSVGElement {
+  const paths: Record<typeof name, string[]> = {
+    general: [
+      "M17.32 8.91 17.32 11.09 15.34 11.33 14.71 12.83 15.95 14.4 14.4 15.95 12.83 14.71 11.33 15.34 11.09 17.32 8.91 17.32 8.67 15.34 7.17 14.71 5.6 15.95 4.05 14.4 5.29 12.83 4.66 11.33 2.68 11.09 2.68 8.91 4.66 8.67 5.29 7.17 4.05 5.6 5.6 4.05 7.17 5.29 8.67 4.66 8.91 2.68 11.09 2.68 11.33 4.66 12.83 5.29 14.4 4.05 15.95 5.6 14.71 7.17 15.34 8.67Z",
+      "M10 7.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2Z",
+    ],
+    replies: [
+      "M6.8 14H5.9A2.7 2.7 0 0 1 3.2 11.3V6.3A2.7 2.7 0 0 1 5.9 3.6H14.1A2.7 2.7 0 0 1 16.8 6.3V11.3A2.7 2.7 0 0 1 14.1 14H9.8L6.8 16.4Z",
+      "M7.2 7.5h5.6",
+      "M7.2 10.5h3.8",
+    ],
+    skills: [
+      "M10 2.9C10.75 6.7 13.3 9.25 17.1 10 13.3 10.75 10.75 13.3 10 17.1 9.25 13.3 6.7 10.75 2.9 10 6.7 9.25 9.25 6.7 10 2.9Z",
+    ],
+    connection: [
+      "M10 2.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4Z",
+      "M10 2.8c1.8 2 2.9 4.4 2.9 7.2s-1.1 5.2-2.9 7.2c-1.8-2-2.9-4.4-2.9-7.2s1.1-5.2 2.9-7.2Z",
+      "M2.8 10h14.4",
+    ],
+    system: [
+      "M10 2.8c1.8.9 3.8 1.4 5.6 1.6v5c0 3.3-2.1 6-5.6 7.8-3.5-1.8-5.6-4.5-5.6-7.8v-5c1.8-.2 3.8-.7 5.6-1.6Z",
+      "M10 7.9a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
+      "M10 9.9v2.2",
+    ],
+  };
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "glyph");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.9");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  for (const d of paths[name]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/**
  * The provider row icons, on a 20x20 grid, like the SF Symbols the macOS app uses: `check`
  * (checkmark.circle.fill), `circle`, `plus` (plus.circle), `plusFilled` (plus.circle.fill),
  * `card` (creditcard), `cancel` (xmark.circle), `signOut` (rectangle.portrait.and.arrow.right),
