@@ -1,4 +1,5 @@
 mod auth;
+mod build_info;
 mod commands;
 mod controller;
 mod core;
@@ -12,15 +13,20 @@ mod providers;
 mod reply_sync;
 mod settings;
 mod shell;
+mod startup;
+
+#[cfg(all(feature = "store", feature = "desktop"))]
+compile_error!("Build the Store channel with `--no-default-features --features store`: the updater and autostart plugins must not be compiled into it.");
 
 use tauri::{Manager, RunEvent, WindowEvent};
+#[cfg(feature = "desktop")]
 use tauri_plugin_autostart::MacosLauncher;
 
 use controller::{PromptController, PANEL_LABEL};
 use settings::SettingsStore;
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // A second launch opens Settings in the running instance instead of starting another one. With
         // `--prompt` it opens the prompt, so a keyboard shortcut set in the desktop's own settings can
         // start Feather where Wayland gives apps no global shortcut of their own.
@@ -31,15 +37,24 @@ pub fn run() {
                 shell::show_settings(app);
             }
         }))
-        // Starts Feather in the tray at login: the registry on Windows, an XDG autostart entry on Linux.
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init());
+
+    // The direct build keeps its own updater and autostart plugin. The Store build compiles neither
+    // in: updates are delivered by the Microsoft Store (policy 10.2.5), and login startup uses the
+    // package's StartupTask (`startup.rs`).
+    #[cfg(feature = "desktop")]
+    let builder = builder
+        // Starts Feather in the tray at login: the registry on Windows, an XDG autostart entry on Linux.
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             eprintln!("debug-local bypass: {}", std::env::var_os("FEATHER_DEBUG_LOCAL").is_some());
+            build_info::set_version(&app.package_info().version.to_string());
             app.manage(SettingsStore::load(settings_path));
             // The ChatGPT account sign-in became an OpenAI API key.
             credentials::delete_legacy_chatgpt_session();

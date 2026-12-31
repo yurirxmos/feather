@@ -8,7 +8,6 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
@@ -58,6 +57,8 @@ pub struct AppInfo {
     /// On Linux, the display server: `x11`, `wayland`, or `unknown`.
     session: Option<&'static str>,
     version: String,
+    /// The Microsoft Store build updates only through the Store and hides the updater UI.
+    store_build: bool,
     hotkeys: Vec<HotkeyOption>,
     openai_models: Vec<&'static str>,
 }
@@ -69,6 +70,7 @@ pub fn app_info(app: AppHandle) -> AppInfo {
         platform: platform::name(),
         session: platform::session_name(),
         version: app.package_info().version.to_string(),
+        store_build: cfg!(feature = "store"),
         hotkeys: HotkeyPreset::ALL.iter().map(|&id| HotkeyOption { id, label: id.label() }).collect(),
         openai_models: OPENAI_FALLBACK_MODELS.to_vec(),
     }
@@ -85,9 +87,9 @@ pub struct SettingsView {
     launch_at_login: bool,
 }
 
-fn settings_view(app: &AppHandle, settings: Settings) -> SettingsView {
+async fn settings_view(app: &AppHandle, settings: Settings) -> SettingsView {
     let hotkey_registered = *app.state::<ShellState>().hotkey_registered.lock().expect("shell lock");
-    let launch_at_login = app.autolaunch().is_enabled().unwrap_or(false);
+    let launch_at_login = crate::startup::is_enabled(app).await;
     SettingsView { settings, hotkey_registered, launch_at_login }
 }
 
@@ -96,18 +98,18 @@ fn settings_view(app: &AppHandle, settings: Settings) -> SettingsView {
 const LAUNCH_AT_LOGIN: &str = "launchAtLogin";
 
 #[tauri::command]
-pub fn get_settings(app: AppHandle, store: State<'_, SettingsStore>) -> SettingsView {
-    settings_view(&app, store.current())
+pub async fn get_settings(app: AppHandle, store: State<'_, SettingsStore>) -> Result<SettingsView, String> {
+    Ok(settings_view(&app, store.current()).await)
 }
 
 #[tauri::command]
-pub fn set_setting(app: AppHandle, store: State<'_, SettingsStore>, name: String, value: Value) -> Result<SettingsView, String> {
+pub async fn set_setting(app: AppHandle, store: State<'_, SettingsStore>, name: String, value: Value) -> Result<SettingsView, String> {
     if name == LAUNCH_AT_LOGIN {
         let enabled = value.as_bool().ok_or_else(|| format!("{name} must be true or false."))?;
-        let autolaunch = app.autolaunch();
-        let result = if enabled { autolaunch.enable() } else { autolaunch.disable() };
-        result.map_err(|error| i18n::t("Feather could not change whether it starts at login: {error}").replace("{error}", &error.to_string()))?;
-        return Ok(settings_view(&app, store.current()));
+        crate::startup::set_enabled(&app, enabled)
+            .await
+            .map_err(|error| i18n::t("Feather could not change whether it starts at login: {error}").replace("{error}", &error))?;
+        return Ok(settings_view(&app, store.current()).await);
     }
     let settings = store.set(&name, value)?;
     if reply_sync::is_reply_setting(&name) {
@@ -118,7 +120,7 @@ pub fn set_setting(app: AppHandle, store: State<'_, SettingsStore>, name: String
     } else {
         let _ = app.emit("settings-changed", ());
     }
-    Ok(settings_view(&app, settings))
+    Ok(settings_view(&app, settings).await)
 }
 
 #[tauri::command]

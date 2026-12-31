@@ -7,8 +7,11 @@ use tauri::image::Image;
 use tauri::menu::{IconMenuItem, IconMenuItemBuilder, MenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::DialogExt;
+#[cfg(feature = "desktop")]
+use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+#[cfg(feature = "desktop")]
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::controller::PromptController;
@@ -93,16 +96,23 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     };
     let open = item("open", open_title(app), include_bytes!("../icons/menu/open.png"))?;
     let settings = item("settings", t("Settings…"), include_bytes!("../icons/menu/settings.png"))?;
-    let updates = item("updates", t("Check for Updates…"), include_bytes!("../icons/menu/updates.png"))?;
     let feedback = item("feedback", t("Send Feedback…"), include_bytes!("../icons/menu/feedback.png"))?;
     let quit = item("quit", t("Quit"), include_bytes!("../icons/menu/quit.png"))?;
-    let menu = MenuBuilder::new(app).item(&open).separator().item(&settings).item(&updates).item(&feedback).separator().item(&quit).build()?;
+    let menu = MenuBuilder::new(app).item(&open).separator().item(&settings);
+    // The Store build has no updater and no "Check for Updates" entry (Microsoft Store policy 10.2.5).
+    #[cfg(feature = "desktop")]
+    let menu = {
+        let updates = item("updates", t("Check for Updates…"), include_bytes!("../icons/menu/updates.png"))?;
+        menu.item(&updates)
+    };
+    let menu = menu.item(&feedback).separator().item(&quit).build()?;
     *app.state::<ShellState>().open_item.lock().expect("shell lock") = Some(open);
 
     let mut tray = TrayIconBuilder::with_id("feather").tooltip("Feather").menu(&menu).on_menu_event(|app, event| {
         match event.id().as_ref() {
             "open" => open_prompt(app),
             "settings" => show_settings(app),
+            #[cfg(feature = "desktop")]
             "updates" => check_for_updates(app.clone(), true),
             "feedback" => show_feedback(app),
             "quit" => app.exit(0),
@@ -144,10 +154,47 @@ pub fn register_hotkey(app: &AppHandle) {
     let _ = app.emit("settings-changed", ());
 }
 
+/// Where this build gets app updates. The Store build never contacts the Tauri update feed: it
+/// does not compile the updater plugin and leaves updates to the Microsoft Store.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UpdateSource {
+    #[cfg(feature = "store")]
+    Store,
+    #[cfg(feature = "desktop")]
+    Feed(&'static str),
+}
+
+/// The direct build's update feed; must match `plugins.updater.endpoints` in `tauri.conf.json`.
+#[cfg(feature = "desktop")]
+pub const UPDATE_FEED_URL: &str = "https://github.com/yurirxmos/feather/releases/latest/download/latest-desktop.json";
+
+pub fn update_source() -> UpdateSource {
+    #[cfg(feature = "desktop")]
+    {
+        UpdateSource::Feed(UPDATE_FEED_URL)
+    }
+    #[cfg(feature = "store")]
+    {
+        UpdateSource::Store
+    }
+}
+
+/// The Store build does not check for or install updates itself. Interactive callers get an
+/// explicit answer; the silent launch check does nothing.
+#[cfg(feature = "store")]
+pub fn check_for_updates(app: AppHandle, interactive: bool) {
+    debug_assert_eq!(update_source(), UpdateSource::Store);
+    if interactive {
+        app.dialog().message(t("Updates are delivered by the Microsoft Store.")).title("Feather").show(|_| {});
+    }
+}
+
 /// Checks for an update and installs it. A background check, which runs on every launch, installs
 /// the update and restarts without asking; a check the user asked for from the menu asks first,
 /// and also reports that Feather is up to date or that the check failed.
+#[cfg(feature = "desktop")]
 pub fn check_for_updates(app: AppHandle, interactive: bool) {
+    debug_assert_eq!(update_source(), UpdateSource::Feed(UPDATE_FEED_URL));
     // A development build carries the version in tauri.conf.json, not a release's, so the feed
     // would always offer the current release as an update and installing it would replace the
     // working copy. Only a build made for a release updates itself.
@@ -227,4 +274,24 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Store build has no updater plugin compiled in and never contacts the Tauri feed; the
+    /// direct build keeps the same feed as `tauri.conf.json`.
+    #[test]
+    fn updater_is_only_part_of_the_direct_channel() {
+        #[cfg(feature = "desktop")]
+        {
+            assert_eq!(update_source(), UpdateSource::Feed(UPDATE_FEED_URL));
+            assert!(include_str!("../tauri.conf.json").contains(UPDATE_FEED_URL));
+        }
+        #[cfg(feature = "store")]
+        {
+            assert_eq!(update_source(), UpdateSource::Store);
+        }
+    }
 }

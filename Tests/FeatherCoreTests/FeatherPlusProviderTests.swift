@@ -32,6 +32,34 @@ final class FeatherPlusProviderTests: XCTestCase {
         XCTAssertNotNil(messages[1]["content"] as? [[String: Any]], "the screenshot is attached")
     }
 
+    func testSendsDirectChannelAndNormalizedVersionToPlus() throws {
+        var provider = FeatherPlusProvider(token: "fth_x")
+        provider.version = "1.2.3.0"
+        let urlRequest = try provider.makeURLRequest(for: request())
+        XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "X-Feather-Channel"), "direct")
+        XCTAssertEqual(urlRequest.value(forHTTPHeaderField: "X-Feather-Version"), "1.2.3")
+        XCTAssertEqual(FeatherPlusProvider.channel, "direct")
+
+        for (raw, expected) in [
+            ("1.0.17", "1.0.17"),
+            ("v1.2.3", "1.2.3"),
+            (" 1.2.3 ", "1.2.3"),
+            ("1.2.3.0", "1.2.3"),
+            ("1.2.3-beta.1", "1.2.3"),
+            ("1.2.3+build", "1.2.3"),
+            ("01.02.03", "1.2.3"),
+            ("65535.0.65535", "65535.0.65535"),
+        ] {
+            XCTAssertEqual(FeatherPlusProvider.normalizedVersion(raw), expected, raw)
+        }
+        for bad in ["", "1.2", "1.2.3.4", "1.2.3.1", "1.2.3-", "1.2.3+", "x.y.z", "1.2.3;evil", "65536.0.0", "1..2", "1.2.3.0.0"] {
+            XCTAssertNil(FeatherPlusProvider.normalizedVersion(bad), bad)
+        }
+
+        provider.version = "not a version"
+        XCTAssertNil(try provider.makeURLRequest(for: request()).value(forHTTPHeaderField: "X-Feather-Version"))
+    }
+
     func testModesSendCanonicalIdsAndLegacyPlaceholdersBecomeEquilibrado() throws {
         let provider = FeatherPlusProvider(token: "fth_x")
         let cases: [(String, String)] = [

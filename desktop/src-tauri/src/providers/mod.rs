@@ -73,6 +73,12 @@ impl Provider {
                 // Which system asked, for /admin's platform counts. Only Feather Plus sees it;
                 // the third-party providers have no use for it.
                 headers.push(("X-Feather-Platform", crate::platform::label().to_owned()));
+                // Release channel and normalized app version, for the future per-channel minimum
+                // version check. Additive metadata, only sent to Feather Plus.
+                headers.extend(crate::build_info::feather_headers(
+                    crate::build_info::CHANNEL,
+                    crate::build_info::version_header().as_deref(),
+                ));
                 // The proxy decides whether this account may debug, and answers with metadata
                 // headers instead of content. Other providers have no debug headers to read.
                 if let Some(debug) = request.debug {
@@ -377,6 +383,25 @@ mod tests {
             .headers
             .iter()
             .any(|(name, _)| *name == "X-Feather-Platform"));
+    }
+
+    #[test]
+    fn feather_plus_sends_the_channel_and_normalized_version_only_to_plus() {
+        crate::build_info::set_version("1.2.3.0");
+        let plus = Provider::FeatherPlus { token: "t".into(), base_url: "https://api.example.com".into() };
+        let http = plus.http_request(&request(None)).unwrap();
+        assert!(http.headers.contains(&("X-Feather-Channel", crate::build_info::CHANNEL.to_owned())));
+        assert!(http.headers.contains(&("X-Feather-Version", "1.2.3".to_owned())));
+        // Third-party providers never receive the Feather-only headers.
+        let others = [
+            Provider::OpenAi { api_key: "sk".into() },
+            Provider::OpenCodeGo { api_key: "key".into() },
+            Provider::Claude { api_key: "sk-ant".into() },
+        ];
+        for provider in others {
+            let headers = provider.http_request(&request(None)).unwrap().headers;
+            assert!(!headers.iter().any(|(name, _)| *name == "X-Feather-Channel" || *name == "X-Feather-Version"));
+        }
     }
 
     #[test]

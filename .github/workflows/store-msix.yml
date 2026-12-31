@@ -1,0 +1,109 @@
+name: Store MSIX
+
+# Builds and checks the Microsoft Store channel (the `store` Cargo feature) and packages an
+# UNSIGNED x64 MSIX with the pinned Microsoft WinApp CLI. This workflow never submits to the
+# Microsoft Store, signs with a real certificate, creates a release or deploys anything, and uses
+# no Store secrets. The artifact uses placeholder Partner Center identity ("PLACEHOLDER" in its
+# name) and is not publishable.
+on:
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/store-msix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-msix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msix:
+    name: Store channel and MSIX (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Check frontend
+        working-directory: desktop
+        run: npm run build
+
+      - name: Test the direct channel (default feature)
+        working-directory: desktop
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Test the Store channel (no updater/autostart plugin)
+        working-directory: desktop
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features store
+
+      - name: Clippy the Store channel
+        working-directory: desktop
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --no-default-features --features store --all-targets -- -D warnings
+
+      - name: Install pinned WinApp CLI v0.9.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/microsoft/winappCli/releases/download/v0.9.0/winappcli-x64.zip'
+          $expected = '6532dd5f90eadc348f9a781dd181ef12a5ccb090e561497c6b754d30ba235915'
+          $zip = Join-Path $env:RUNNER_TEMP 'winappcli-x64.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'winappcli'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "WinApp CLI checksum mismatch: got $actual, expected $expected" }
+          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $exe = Get-ChildItem -Path $dir -Recurse -Filter 'winapp.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'winapp.exe not found in the WinApp CLI archive.' }
+          $exe.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $exe.FullName --version
+
+      - name: Pack the unsigned placeholder MSIX
+        working-directory: desktop
+        run: pwsh -File scripts/pack-msix.ps1 -WinApp winapp
+
+      - name: Verify the unsigned artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'desktop/src-tauri/target/msix'
+          $msix = Get-ChildItem -Path $dir -Filter '*.msix' | Select-Object -First 1
+          if (-not $msix) { throw 'No MSIX artifact was produced.' }
+          $sidecar = Get-Content -Raw -Path "$($msix.FullName).sha256"
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $msix.FullName).Hash.ToLowerInvariant()
+          if ($sidecar -notmatch [regex]::Escape($hash)) { throw 'The sidecar SHA-256 does not match the artifact.' }
+          $sig = Get-AuthenticodeSignature -FilePath $msix.FullName
+          if ($sig.Status -ne 'NotSigned') { throw "Expected an unsigned MSIX, got $($sig.Status)." }
+          Get-ChildItem -Path $dir | Select-Object Name, Length
+          Write-Output "Unsigned placeholder MSIX verified: $($msix.Name) sha256=$hash"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Feather-store-msix-unsigned-placeholder
+          path: |
+            desktop/src-tauri/target/msix/*.msix
+            desktop/src-tauri/target/msix/*.msix.sha256
+            desktop/src-tauri/target/msix/NOTICE-*.txt
+          if-no-files-found: error
+          retention-days: 14

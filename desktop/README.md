@@ -59,6 +59,32 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+The Microsoft Store build is a separate Cargo feature; check it without the default features so
+the updater and autostart plugins stay out:
+
+```sh
+cargo clippy --manifest-path src-tauri/Cargo.toml --no-default-features --features store --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features store
+```
+
+## Microsoft Store (MSIX)
+
+The Store package is built from the `store` Cargo feature (`--no-default-features --features store`)
+and packaged as an unsigned x64 `.msix` with the pinned Microsoft WinApp CLI. It updates only
+through the Microsoft Store (policy 10.2.5): the Tauri updater is not compiled, the tray/Settings
+have no update check, and no updater artifacts are generated. Login startup uses the package's
+`windows.startupTask` (WinRT `StartupTask`) instead of `HKCU\Run`; the welcome guide checkbox
+starts unchecked and the user's or policy's disabled state is never overridden. The direct build
+keeps its updater and autostart plugin with the same unchecked guide checkbox.
+
+`scripts/pack-msix.ps1` builds and packages the Store channel locally (placeholder Partner
+Center identity by default, `--no-sign`, never submits or uploads anything).
+`.github/workflows/store-msix.yml` runs the same packaging in CI and uploads the unsigned
+placeholder MSIX as a build artifact; it uses no Store secrets or release permissions. See
+[`packaging/msix/README.md`](packaging/msix/README.md) for the manifest, placeholder identity,
+unsigned local install (loose layout or a dev certificate), the WebView2 Evergreen requirement,
+coexistence with the direct installer, and the Store submission test checklist.
+
 ## Release
 
 `.github/workflows/release-desktop.yml` builds the Windows installer and the Linux AppImage for
