@@ -45,5 +45,6 @@ what depends on the operating system.
   `frontend/i18n.ts` for the webview.
 - Never replace the updater key (`TAURI_SIGNING_PRIVATE_KEY` and the `pubkey`
   in `tauri.conf.json`): installed apps would reject every update.
-- The desktop release workflow attaches assets to the macOS release and must
-  never create a release itself.
+- The macOS and desktop assets are published together by the one release
+  workflow, `.github/workflows/release-macos.yml`. Keep it that way: assets are
+  never added to or replaced in a published release.
