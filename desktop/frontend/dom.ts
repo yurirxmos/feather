@@ -143,10 +143,32 @@ export function sectionIcon(name: "general" | "replies" | "skills" | "connection
  * The provider row icons, on a 20x20 grid, like the SF Symbols the macOS app uses: `check`
  * (checkmark.circle.fill), `circle`, `plus` (plus.circle), `plusFilled` (plus.circle.fill),
  * `card` (creditcard), `cancel` (xmark.circle), `signOut` (rectangle.portrait.and.arrow.right),
- * `success` (checkmark.circle), `info` (info.circle), `eye` (eye), and `eyeOff` (eye.slash).
+ * `success` (checkmark.circle), `info` (info.circle), `eye` (eye), `eyeOff` (eye.slash),
+ * `edit` (pencil), `remove` (trash), `restore` (arrow.counterclockwise), `refresh`
+ * (arrow.clockwise), `key` (key), `person` (person.crop.circle), `guide` (questionmark.circle),
+ * and `power` (power).
  */
 export function rowIcon(
-  name: "check" | "circle" | "plus" | "plusFilled" | "card" | "cancel" | "signOut" | "success" | "info" | "eye" | "eyeOff",
+  name:
+    | "check"
+    | "circle"
+    | "plus"
+    | "plusFilled"
+    | "card"
+    | "cancel"
+    | "signOut"
+    | "success"
+    | "info"
+    | "eye"
+    | "eyeOff"
+    | "edit"
+    | "remove"
+    | "restore"
+    | "refresh"
+    | "key"
+    | "person"
+    | "guide"
+    | "power",
 ): SVGSVGElement {
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 20 20");
@@ -206,6 +228,35 @@ export function rowIcon(
       add("path", { d: "M2.25 10S5 4.75 10 4.75 17.75 10 17.75 10 15 15.25 10 15.25 2.25 10 2.25 10Z", ...stroke });
       add("circle", { cx: "10", cy: "10", r: "2.25", ...stroke });
       add("path", { d: "M3.5 3.5l13 13", ...stroke });
+      break;
+    case "edit":
+      add("path", { d: "M3.5 16.5l.8-3.6 9-9a1.6 1.6 0 0 1 2.3 0l.5.5a1.6 1.6 0 0 1 0 2.3l-9 9ZM11.8 5.4l2.8 2.8", ...stroke });
+      break;
+    case "remove":
+      add("path", { d: "M3.5 5.5h13M7.5 5.5V3.25h5V5.5M5 5.5l.75 11.25h8.5L15 5.5M8.4 8.5v5.25M11.6 8.5v5.25", ...stroke });
+      break;
+    case "restore":
+      add("path", { d: "M4.4 6.5A6.75 6.75 0 1 1 3.25 10M4.25 2.75V6.75H8.25", ...stroke });
+      break;
+    case "refresh":
+      add("path", { d: "M15.6 6.5A6.75 6.75 0 1 0 16.75 10M15.75 2.75V6.75H11.75", ...stroke });
+      break;
+    case "key":
+      add("circle", { cx: "6.75", cy: "13.25", r: "4.25", ...stroke });
+      add("path", { d: "M9.8 10.2L17 3M12.75 7.25l2.5 2.5M15.25 4.75l2 2", ...stroke });
+      break;
+    case "person":
+      ring();
+      add("circle", { cx: "10", cy: "8", r: "2.6", ...stroke });
+      add("path", { d: "M4.9 16.3c.9-2.4 2.8-3.6 5.1-3.6s4.2 1.2 5.1 3.6", ...stroke });
+      break;
+    case "guide":
+      ring();
+      add("path", { d: "M7.7 7.9a2.3 2.3 0 1 1 3.5 2c-.8.5-1.2.9-1.2 1.7", ...stroke });
+      add("circle", { cx: "10", cy: "14.1", r: "0.9", fill: "currentColor" });
+      break;
+    case "power":
+      add("path", { d: "M10 2.75v6.5M6 5.2a6.5 6.5 0 1 0 8 0", ...stroke });
       break;
   }
   return svg;

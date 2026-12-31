@@ -194,7 +194,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
               },
               h("span", { class: `section-icon ${item}`, "aria-hidden": "true" }, sectionIcon(item)),
               h("span", { class: "section-title" }, title(item)),
-              item === "connection" && !isConnected() ? h("span", { class: "attention", title: t("Needs attention") }) : null,
+              item === "connection" && !isConnected() ? h("span", { class: "attention", role: "img", title: t("Needs attention"), "aria-label": t("Needs attention") }) : null,
             ),
           ),
         ),
@@ -205,12 +205,12 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         offersPlus()
           ? h(
               "button",
-              { type: "button", class: "sidebar-action become-plus", title: t("See Feather Plus plans on the website"), onclick: () => void invoke("open_plus_page", { page: "pricing" }) },
+              { type: "button", class: "sidebar-action become-plus", "aria-label": t("Upgrade"), title: t("See Feather Plus plans on the website"), onclick: () => void invoke("open_plus_page", { page: "pricing" }) },
               sparkleIcon(),
               t("Upgrade"),
             )
           : null,
-        h("button", { type: "button", class: "sidebar-action quit", onclick: () => void invoke("quit") }, `⏻  ${t("Quit Feather")}`),
+        h("button", { type: "button", class: "sidebar-action quit", "aria-label": t("Quit Feather"), onclick: () => void invoke("quit") }, rowIcon("power"), t("Quit Feather")),
       ),
     );
 
@@ -253,8 +253,8 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         // Store builds update only through the Microsoft Store, so they have no update check.
         ...(info.storeBuild
           ? []
-          : [h("div", { class: "row" }, h("button", { type: "button", onclick: () => void invoke("check_for_updates") }, t("Check for Updates…")))]),
-        h("div", { class: "row" }, h("button", { type: "button", onclick: () => void set("onboardingCompleted", false).then(startOnboarding) }, t("Show Welcome Guide…"))),
+          : [h("div", { class: "row" }, textButton("refresh", t("Check for Updates…"), () => void invoke("check_for_updates")))]),
+        h("div", { class: "row" }, textButton("guide", t("Show Welcome Guide…"), () => void set("onboardingCompleted", false).then(startOnboarding))),
       ]),
     ];
   }
@@ -287,7 +287,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         instructions.value = current ? `${current}\n${instruction}` : instruction;
         instructions.dispatchEvent(new Event("input"));
       };
-      return { instruction, button: h("button", { type: "button", onclick: add }, `+ ${label}`) };
+      return { instruction, button: textButton("plus", label, add) };
     });
     const updateSuggestions = () => {
       for (const { instruction, button } of suggestions) button.disabled = instructions.value.includes(instruction);
@@ -333,8 +333,8 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     const actions = h(
       "div",
       { class: "row" },
-      h("button", { type: "button", onclick: openNewSkill }, t("Add")),
-      h("button", { type: "button", onclick: () => void changeSkills(() => invoke<Skill[]>("restore_default_skill")).then(render) }, t("Restore default")),
+      textButton("plus", t("Add"), openNewSkill, { "aria-label": t("Add skill") }),
+      textButton("restore", t("Restore default"), () => void changeSkills(() => invoke<Skill[]>("restore_default_skill")).then(render), { "aria-label": t("Restore default skill") }),
     );
     return [
       group(null, [...rows, ...editor, actions], footnote(t("On skills apply to every reply."))),
@@ -344,39 +344,47 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
 
   function skillRow(skill: Skill): HTMLElement {
     const toggleId = `skill-toggle-${skill.id}`;
+    const nameId = `skill-name-${skill.id}`;
     const toggle = h("input", {
       type: "checkbox",
       id: toggleId,
-      "aria-label": skill.name,
       checked: skill.enabled,
       onchange: (event) => {
         const enabled = (event.target as HTMLInputElement).checked;
         void changeSkills(() => invoke<Skill[]>("save_skills", { skills: settings.skills.map((item) => (item.id === skill.id ? { ...item, enabled } : item)) })).then(render);
       },
     });
-    const edit = h("button", {
-      type: "button",
-      onclick: () => {
+    // The labels are fixed strings; the skill's name is only referenced, to tell the rows apart.
+    const edit = textButton(
+      "edit",
+      t("Edit"),
+      () => {
         skillDraft = { id: skill.id, name: skill.name, instructions: skill.instructions };
         skillsError = null;
         render();
       },
-    }, t("Edit"));
+      { "aria-label": t("Edit skill"), "aria-describedby": nameId },
+    );
     const remove =
       skill.id === DEFAULT_SKILL_ID
         ? null
-        : h("button", { type: "button", onclick: () => void changeSkills(() => invoke<Skill[]>("save_skills", { skills: settings.skills.filter((item) => item.id !== skill.id) })).then(render) }, t("Remove"));
+        : textButton(
+            "remove",
+            t("Remove"),
+            () => void changeSkills(() => invoke<Skill[]>("save_skills", { skills: settings.skills.filter((item) => item.id !== skill.id) })).then(render),
+            { "aria-label": t("Remove skill"), "aria-describedby": nameId },
+          );
     return h(
       "div",
       { class: "row skill" },
-      h("label", { class: "label", for: toggleId }, skillGlyph(skill), h("span", { class: "skill-name" }, skill.name)),
+      h("label", { class: "label", for: toggleId }, skillGlyph(skill), h("span", { class: "skill-name", id: nameId }, skill.name)),
       h("div", { class: "row-actions inline" }, edit, remove, toggle),
     );
   }
 
   /** A glyph for the skill row, so the list is not just names. */
   function skillGlyph(skill: Skill): HTMLElement {
-    return h("span", { class: "skill-glyph", "aria-hidden": "true" }, skill.id === DEFAULT_SKILL_ID ? "✦" : "✎");
+    return h("span", { class: "skill-glyph", "aria-hidden": "true" }, sectionIcon(skill.id === DEFAULT_SKILL_ID ? "skills" : "replies"));
   }
 
   function skillEditor(draft: { id: string; name: string; instructions: string }): HTMLElement {
@@ -389,15 +397,12 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       oninput: (event) => (draft.instructions = (event.target as HTMLTextAreaElement).value),
     });
     instructions.value = draft.instructions;
-    const cancel = h("button", {
-      type: "button",
-      onclick: () => {
-        skillDraft = null;
-        skillsError = null;
-        render();
-      },
-    }, t("Cancel"));
-    const save = h("button", { type: "button", class: "primary", onclick: () => void saveSkillDraft(draft) }, t("Save"));
+    const cancel = textButton("cancel", t("Cancel"), () => {
+      skillDraft = null;
+      skillsError = null;
+      render();
+    });
+    const save = textButton("success", t("Save"), () => void saveSkillDraft(draft), { class: "with-icon primary" });
     return h("div", { class: "skill-editor" }, name, instructions, h("div", { class: "row-actions inline" }, cancel, save));
   }
 
@@ -438,7 +443,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       : h("span", { class: "label" }, t("Use these settings on every computer"), h("small", {}, t("Sign in to a free Feather account to keep them in sync.")));
     const action = credentials.plusSignedIn
       ? null
-      : h("button", { type: "button", onclick: () => ((section = "general"), render()) }, t("Go to Account"));
+      : textButton("person", t("Go to Account"), () => ((section = "general"), render()));
     return group(t("Sync"), [h("div", { class: "row" }, status, action)]);
   }
 
@@ -623,6 +628,11 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     return h("button", { type: "button", class: `icon-button row-action ${icon}`, "data-tip": label.replace(/…$/, ""), "aria-label": label, onclick, ...attributes }, rowIcon(icon));
   }
 
+  /** A button with visible text after a decorative icon. `attributes` can name it more precisely than the text does. */
+  function textButton(icon: Parameters<typeof rowIcon>[0], label: string, onclick: () => void, attributes: Record<string, string | boolean> = {}): HTMLButtonElement {
+    return h("button", { type: "button", class: "with-icon", "aria-label": label, onclick, ...attributes }, rowIcon(icon), label);
+  }
+
   /**
    * The row's actions: a labelled Set Up, Use, or In use state, a Choose a plan button while a
    * signed-in account has no plan, and the ⋯ menu for the rest.
@@ -642,37 +652,28 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       return h(
         "span",
         { class: "inline row-actions" },
-        h(
-          "button",
-          { type: "button", class: "provider-action", disabled: signingIn !== null, onclick: () => setUp(id) },
-          t("Set Up…"),
-        ),
+        textButton(id === "featherPlus" ? "person" : "key", t("Set Up…"), () => setUp(id), {
+          disabled: signingIn !== null,
+          "aria-label": t("Set up {provider}", { provider: providerName(id) }),
+        }),
       );
     }
     let status: HTMLElement;
     if (id === "featherPlus" && plusAccount && !plusAccount.plan) {
-      status = h(
-        "button",
-        { type: "button", class: "provider-action", onclick: () => void invoke("open_plus_page", { page: "pricing" }) },
-        rowIcon("card"),
-        t("Choose a plan…"),
-      );
+      status = textButton("card", t("Choose a plan…"), () => void invoke("open_plus_page", { page: "pricing" }));
     } else if (settings.connection === id) {
       status = h("span", { class: "status in-use", title: t("In use") }, rowIcon("check"), h("span", {}, t("In use")));
     } else {
-      status = h(
-        "button",
-        {
-          type: "button",
-          class: "provider-action",
-          onclick: async () => {
-            await set("connection", id);
-            if (id === "openCodeGo" && models.length === 0) loadModels();
-            if (id === "openAI") loadOpenaiModels();
-            if (id === "claude") loadClaudeModels();
-          },
-        },
+      status = textButton(
+        "circle",
         t("Use"),
+        async () => {
+          await set("connection", id);
+          if (id === "openCodeGo" && models.length === 0) loadModels();
+          if (id === "openAI") loadOpenaiModels();
+          if (id === "claude") loadClaudeModels();
+        },
+        { "aria-label": t("Use {provider}", { provider: providerName(id) }) },
       );
     }
     // The guide hides the secondary menu (Replace/Remove Key/Manage); Settings keeps it.
@@ -684,10 +685,11 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
    * Destructive actions are tinted red.
    */
   function providerActions(id: Connection): HTMLElement[] {
-    const items: { label: string; destructive?: boolean; run: () => void | Promise<void> }[] = {
+    const menus: Record<Connection, { icon: Parameters<typeof rowIcon>[0]; label: string; destructive?: boolean; run: () => void | Promise<void> }[]> = {
       openCodeGo: [
-        { label: t("Replace…"), run: () => ((editingKey = "openCodeGo"), render()) },
+        { icon: "key", label: t("Replace…"), run: () => ((editingKey = "openCodeGo"), render()) },
         {
+          icon: "remove",
           label: t("Remove Key"),
           destructive: true,
           run: async () => {
@@ -698,8 +700,9 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         },
       ],
       claude: [
-        { label: t("Replace…"), run: () => ((editingKey = "claude"), render()) },
+        { icon: "key", label: t("Replace…"), run: () => ((editingKey = "claude"), render()) },
         {
+          icon: "remove",
           label: t("Remove Key"),
           destructive: true,
           run: async () => {
@@ -710,8 +713,9 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         },
       ],
       openAI: [
-        { label: t("Replace…"), run: () => ((editingKey = "openAI"), render()) },
+        { icon: "key", label: t("Replace…"), run: () => ((editingKey = "openAI"), render()) },
         {
+          icon: "remove",
           label: t("Remove Key"),
           destructive: true,
           run: async () => {
@@ -721,8 +725,9 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           },
         },
       ],
-      featherPlus: [{ label: t("Manage…"), run: () => ((section = "general"), render(), loadAccount()) }],
-    }[id];
+      featherPlus: [{ icon: "person", label: t("Manage…"), run: () => ((section = "general"), render(), loadAccount()) }],
+    };
+    const items = menus[id];
     const open = openMenu === id;
     const button = h(
       "button",
@@ -753,6 +758,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
             type: "button",
             role: "menuitem",
             class: item.destructive ? "destructive" : "",
+            "aria-label": item.label,
             onclick: (event: Event) => {
               event.stopPropagation();
               openMenu = null;
@@ -760,6 +766,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
               render();
             },
           },
+          rowIcon(item.icon),
           item.label,
         ),
       ),
@@ -801,7 +808,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
       reveal.setAttribute("data-tip", label);
       input.focus();
     });
-    const save = h("button", { type: "submit", class: "primary", disabled: true }, t("Save"));
+    const save = h("button", { type: "submit", class: "with-icon primary", "aria-label": t("Save"), disabled: true }, rowIcon("success"), t("Save"));
     input.addEventListener("input", () => (save.disabled = input.value.trim() === ""));
     queueMicrotask(() => input.focus());
     return h(
@@ -836,7 +843,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         },
       },
       h("span", { class: "key-field" }, input, reveal),
-      h("button", { type: "button", onclick: () => ((editingKey = null), render()) }, t("Cancel")),
+      textButton("cancel", t("Cancel"), () => ((editingKey = null), render())),
       save,
     );
   }
@@ -856,7 +863,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           ),
           loadingOpenaiModels
             ? h("span", { class: "spinner", "aria-hidden": "true" })
-            : h("button", { type: "button", class: "icon-button", title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadOpenaiModels }, "↻"),
+            : h("button", { type: "button", class: "icon-button", title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadOpenaiModels }, rowIcon("refresh")),
         ),
       );
     }
@@ -874,7 +881,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
           ),
           loadingClaudeModels
             ? h("span", { class: "spinner", "aria-hidden": "true" })
-            : h("button", { type: "button", class: "icon-button", title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadClaudeModels }, "↻"),
+            : h("button", { type: "button", class: "icon-button", title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadClaudeModels }, rowIcon("refresh")),
         ),
       );
     }
@@ -892,7 +899,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         ),
         loadingModels
           ? h("span", { class: "spinner", "aria-hidden": "true" })
-          : h("button", { type: "button", class: "icon-button", disabled: noKey, title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadModels }, "↻"),
+          : h("button", { type: "button", class: "icon-button", disabled: noKey, title: t("Refresh"), "aria-label": t("Refresh"), onclick: loadModels }, rowIcon("refresh")),
       ),
     );
   }
@@ -1039,8 +1046,8 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
     if (!credentials.plusSignedIn) {
       const busy = signingIn === "plus";
       const actions = busy
-        ? [h("span", { class: "spinner", "aria-hidden": "true" }), h("button", { type: "button", onclick: () => void invoke("cancel_sign_in") }, t("Cancel"))]
-        : [h("button", { type: "button", onclick: signInPlus }, t("Sign in…"))];
+        ? [h("span", { class: "spinner", "aria-hidden": "true" }), textButton("cancel", t("Cancel"), () => void invoke("cancel_sign_in"))]
+        : [textButton("person", t("Sign in…"), () => void signInPlus())];
       const row = h(
         "div",
         { class: "row profile" },
@@ -1063,7 +1070,7 @@ export async function startSettings(root: HTMLElement, info: AppInfo): Promise<v
         )
       : [];
     const foot = plusError
-      ? h("p", { class: "footnote error-text" }, `⚠ ${plusError} `, h("button", { type: "button", class: "link", onclick: loadAccount }, t("Retry")))
+      ? h("p", { class: "footnote error-text" }, warningSign(), `${plusError} `, textButton("refresh", t("Retry"), loadAccount, { class: "with-icon link" }))
       : account?.plan && account.periodEnd
         ? footnote(t("Resets on {date}.", { date: formatDate(account.periodEnd) }))
         : null;
@@ -1354,5 +1361,10 @@ function footnote(text: string): HTMLElement {
 }
 
 function error(text: string): HTMLElement {
-  return h("p", { class: "footnote error-text", role: "alert" }, `⚠ ${text}`);
+  return h("p", { class: "footnote error-text", role: "alert" }, warningSign(), text);
+}
+
+/** Decorative: the message beside it says what is wrong. */
+function warningSign(): HTMLElement {
+  return h("span", { "aria-hidden": "true" }, "⚠ ");
 }

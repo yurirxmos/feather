@@ -154,6 +154,7 @@ struct ConnectionSettingsView: View {
             Image(systemName: "checkmark")
                 .foregroundStyle(Color.accentColor)
                 .font(.callout.weight(.semibold))
+                .accessibilityHidden(true)
         }
     }
 
@@ -235,28 +236,27 @@ struct ConnectionSettingsView: View {
                 ProgressView()
                     .controlSize(.small)
                 // Only Feather Plus signs in; the other providers take a key.
-                Button(String(localized: "Cancel", bundle: .app)) { signInTask?.cancel() }
+                SettingsButton(title: String(localized: "Cancel", bundle: .app), symbol: "xmark.circle") { signInTask?.cancel() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .pointingHandCursor()
             }
         } else if !setUp.contains(kind) {
             if enteringKeyFor != kind {
-                Button(String(localized: "Set Up…", bundle: .app)) { beginSetUp(kind) }
+                SettingsButton(
+                    title: String(localized: "Set Up…", bundle: .app),
+                    symbol: kind == .featherPlus ? "person.crop.circle" : "key",
+                    accessibilityTitle: String(localized: "Set up \(kind.title)", bundle: .app)
+                ) { beginSetUp(kind) }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .disabled(busy != nil)
-                    .pointingHandCursor()
             }
         } else {
             HStack(spacing: 8) {
                 if kind == .featherPlus, let plusAccount, plusAccount.plan == nil {
-                    Button(action: openBilling) {
-                        Label(String(localized: "Choose a plan…", bundle: .app), systemImage: "creditcard")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .pointingHandCursor()
+                    SettingsButton(title: String(localized: "Choose a plan…", bundle: .app), symbol: "creditcard", action: openBilling)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                 } else if connection == kind {
                     Label {
                         Text("In use", bundle: .app)
@@ -268,10 +268,13 @@ struct ConnectionSettingsView: View {
                     .help(String(localized: "In use", bundle: .app))
                     .accessibilityLabel(Text("In use", bundle: .app))
                 } else {
-                    Button(String(localized: "Use", bundle: .app)) { use(kind) }
+                    SettingsButton(
+                        title: String(localized: "Use", bundle: .app),
+                        symbol: "circle",
+                        accessibilityTitle: String(localized: "Use \(kind.title)", bundle: .app)
+                    ) { use(kind) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .pointingHandCursor()
                 }
                 if !isOnboarding { actions(kind) }
             }
@@ -282,13 +285,22 @@ struct ConnectionSettingsView: View {
         Menu {
             switch kind {
             case .openCodeGo, .openAI, .claude:
-                Button(String(localized: "Replace…", bundle: .app)) {
+                Button {
                     newKey = ""
                     enteringKeyFor = kind
+                } label: {
+                    DecoratedLabel(title: String(localized: "Replace…", bundle: .app), symbol: "key")
                 }
-                Button(String(localized: "Remove Key", bundle: .app), role: .destructive) { removeKey(kind) }
+                .accessibilityLabel(String(localized: "Replace…", bundle: .app))
+                Button(role: .destructive) { removeKey(kind) } label: {
+                    DecoratedLabel(title: String(localized: "Remove Key", bundle: .app), symbol: "trash")
+                }
+                .accessibilityLabel(String(localized: "Remove Key", bundle: .app))
             case .featherPlus:
-                Button(String(localized: "Manage…", bundle: .app), action: openPlus)
+                Button(action: openPlus) {
+                    DecoratedLabel(title: String(localized: "Manage…", bundle: .app), symbol: "person.crop.circle")
+                }
+                .accessibilityLabel(String(localized: "Manage…", bundle: .app))
             }
         } label: {
             Image(systemName: "ellipsis.circle")
@@ -346,19 +358,17 @@ struct ConnectionSettingsView: View {
                     .strokeBorder(keyFieldFocused ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: keyFieldFocused ? 1.5 : 1)
             )
             .frame(maxWidth: 340)
-            Button(String(localized: "Cancel", bundle: .app)) {
+            SettingsButton(title: String(localized: "Cancel", bundle: .app), symbol: "xmark.circle") {
                 newKey = ""
                 revealsKey = false
                 keyFieldFocused = false
                 enteringKeyFor = nil
             }
             .buttonStyle(.bordered)
-            .pointingHandCursor()
-            Button(String(localized: "Save", bundle: .app)) { saveKey(kind) }
+            SettingsButton(title: String(localized: "Save", bundle: .app), symbol: "checkmark.circle") { saveKey(kind) }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(trimmedNewKey.isEmpty)
-                .pointingHandCursor()
         }
         .padding(.leading, 44)
         .onAppear {

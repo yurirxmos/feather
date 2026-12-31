@@ -152,13 +152,11 @@ struct PlusSettingsView: View {
             if signInTask != nil {
                 ProgressView()
                     .controlSize(.small)
-                Button(String(localized: "Cancel", bundle: .app)) {
+                SettingsButton(title: String(localized: "Cancel", bundle: .app), symbol: "xmark.circle") {
                     signInTask?.cancel()
                 }
-                .pointingHandCursor()
             } else {
-                Button(String(localized: "Sign in…", bundle: .app), action: signIn)
-                    .pointingHandCursor()
+                SettingsButton(title: String(localized: "Sign in…", bundle: .app), symbol: "person.crop.circle", action: signIn)
             }
         }
         .padding(.vertical, 6)
@@ -222,9 +220,8 @@ struct PlusSettingsView: View {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                 if token != nil {
-                    Button(String(localized: "Retry", bundle: .app), action: loadAccount)
+                    SettingsButton(title: String(localized: "Retry", bundle: .app), symbol: "arrow.clockwise", action: loadAccount)
                         .buttonStyle(.link)
-                        .pointingHandCursor()
                 }
             }
             .font(.callout)

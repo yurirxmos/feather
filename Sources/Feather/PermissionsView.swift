@@ -71,6 +71,7 @@ private struct PermissionRow: View {
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
                 .background(isGranted ? Color.green : Color.orange, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(detail)
@@ -84,8 +85,12 @@ private struct PermissionRow: View {
                     .labelStyle(.titleAndIcon)
                     .foregroundStyle(.secondary)
             } else {
-                Button(String(localized: "Grant…", bundle: .app), action: grant)
-                    .pointingHandCursor()
+                SettingsButton(
+                    title: String(localized: "Grant…", bundle: .app),
+                    symbol: "lock.open",
+                    accessibilityTitle: String(localized: "Grant \(title)", bundle: .app),
+                    action: grant
+                )
             }
         }
         .padding(.vertical, 2)
