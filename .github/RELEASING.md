@@ -3,13 +3,50 @@
 One workflow, [`release-macos.yml`](workflows/release-macos.yml), builds, signs, and publishes the
 macOS, Windows, and Linux apps. Only the owner can release.
 
-1. Tag a commit that is on `main`: `git tag v1.2.3 <commit> && git push origin v1.2.3`.
+1. [Choose the version](#choosing-the-version). Once the owner approves it, tag a commit that is on
+   `main`: `git tag v1.2.3 <commit> && git push origin v1.2.3`.
 2. Start the workflow from `main`: `gh workflow run release-macos.yml --ref main -f tag=v1.2.3`.
 3. Approve the `release` environment twice: once for the builds, and again to publish.
 4. Replace the generic release notes with the changelog.
 
 Every asset is attached before the release becomes public and is never replaced afterwards. The
 workflow stops if the release already exists. If a release is bad, publish a new version.
+
+## Choosing the version
+
+Choose the version before each tag. The largest change since the last tag decides it.
+
+### Criteria
+
+- **Patch** (`1.2.3` to `1.2.4`): only fixes, no new visible feature.
+- **Minor** (`1.2.3` to `1.3.0`): a new visible feature, or a visible change that stays compatible.
+- **Major** (`1.2.3` to `2.0.0`): breaks something for the user, such as lost settings, a removed API
+  or platform, or an incompatible data format. A change that requires the user to act to keep their
+  data or access (losing settings, a key, or a sign-in) is major too, and always goes to the owner
+  before the tag.
+
+### Who decides
+
+Dev prepares the tag and recommends the version. The owner approves both before the tag is created.
+
+### Before each tag
+
+1. List the pull requests merged since the last tag:
+   `git fetch origin --tags && git log --first-parent --oneline v1.2.3..origin/main`.
+2. Classify each one as patch, minor, or major. Internal changes, such as CI or docs, count as patch.
+3. Propose the version with one line of reason, for example: "1.3.0: #12 adds a visible feature, and
+   nothing breaks."
+
+### Published tags
+
+Never reuse, move, or rewrite a published tag. A release is immutable: to correct one, publish a new
+version.
+
+### Note on v1.0.19
+
+v1.0.19 has new features (the Microsoft Store channel, onboarding changes, and clearer error
+messages), so by these criteria it should have been 1.1.0. Do not renumber it. The next release
+decides its own version by this rule.
 
 ## Windows updates
 
