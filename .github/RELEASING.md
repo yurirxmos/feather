@@ -3,8 +3,9 @@
 One workflow, [`release-macos.yml`](workflows/release-macos.yml), builds, signs, and publishes the
 macOS, Windows, and Linux apps. Only the owner can release.
 
-1. [Choose the version](#choosing-the-version). Once the owner approves it, tag a commit that is on
-   `main`: `git tag v1.2.3 <commit> && git push origin v1.2.3`.
+1. [Choose the version](#choosing-the-version) and complete the
+   [update compatibility checklist](#update-compatibility-checklist). Once the owner approves both,
+   tag a commit that is on `main`: `git tag v1.2.3 <commit> && git push origin v1.2.3`.
 2. Start the workflow from `main`: `gh workflow run release-macos.yml --ref main -f tag=v1.2.3`.
 3. Approve the `release` environment twice: once for the builds, and again to publish.
 4. Replace the generic release notes with the changelog.
@@ -47,6 +48,26 @@ version.
 v1.0.19 has new features (the Microsoft Store channel, onboarding changes, and clearer error
 messages), so by these criteria it should have been 1.1.0. Do not renumber it. The next release
 decides its own version by this rule.
+
+## Update compatibility checklist
+
+v1.0.19 listed only `linux-x86_64` in `latest-desktop.json`, and installed 1.0.18 on Windows showed
+an error for the missing platform. Installed versions cannot be fixed, so check them first.
+
+- [ ] **Before merge or tag, write an impact list.** The owner approves it. It covers:
+  - the platforms that `latest-desktop.json` will list;
+  - what each older version still in use does with that file, on each platform;
+  - whether users need a manual download, and which ones.
+- [ ] **Before the tag, test the manifest against an installed older build**, such as 1.0.18. Check
+  for updates from the tray menu, because the check at launch does not show errors. If the older
+  build shows an error, the release does not go out.
+- [ ] **Do not merge and release in the same step when installed users are affected.** Merge first,
+  then complete the test above and get the owner's approval before the tag.
+
+The workflow writes `latest-desktop.json` only after the tag, and installed apps read only the
+published one. If the new file will list the same platforms as the published one, test against the
+published one. Otherwise, serve a draft with the planned platforms and version at the feed URL on a
+test machine.
 
 ## Windows updates
 
