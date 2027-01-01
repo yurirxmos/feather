@@ -8,6 +8,7 @@ mod i18n;
 mod insert;
 #[cfg(feature = "desktop")]
 mod manual_update;
+mod minimum_version;
 // Only the stub for development machines leaves the shared helpers unused.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod platform;
@@ -76,6 +77,7 @@ pub fn run() {
                 shell::open_prompt(app.handle());
             }
             shell::check_for_updates(app.handle().clone(), false);
+            shell::warn_below_minimum_version(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| match (window.label(), event) {
