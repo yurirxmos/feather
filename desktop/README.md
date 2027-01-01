@@ -98,3 +98,8 @@ not depend on that signature: the app verifies each one with its built-in public
 can also be downloaded by hand from https://feather.rxmos.dev/download.
 On Windows, Feather downloads an update and verifies its signature while it runs, and installs it
 only when the user quits. It never restarts the app, and Windows shutdown or sign-out installs nothing.
+
+On launch, Feather asks `GET /v1/version` on `feather-api` for the platform's minimum version. Below
+it, a dialog offers to update: with the automatic update when there is one, otherwise by opening the
+download page (the Microsoft Store in the Store build), whose address is fixed in the code. It only
+warns. Without a minimum, which is the default, or when the request fails, nothing happens.

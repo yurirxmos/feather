@@ -184,7 +184,8 @@ current Windows installers are not Authenticode-signed, and updates are verified
 - **Privacy:** Feather reads your screen context only when you press the shortcut, and sends it
   only to the provider you chose (OpenCode Go, OpenAI, Claude, or Feather Plus) to generate the reply.
   It transfers no other information to other networked systems, except the update check against
-  GitHub Releases and feedback you choose to send from the menu, which carries only your message,
+  GitHub Releases, the minimum version check against Feather's server on launch (Windows and Linux
+  app; it sends nothing about you), and feedback you choose to send from the menu, which carries only your message,
   the optional email you type, and the Feather and system versions.
 
 ## Keyboard shortcuts

@@ -127,6 +127,6 @@ The Store package and the direct (NSIS) installer have different identities and 
 - Providers and local/loopback OAuth work inside the installed package.
 - 100% and 150% display scaling, light/dark, and Forced Colors for the Settings window.
 - No "Check for Updates" item in the tray or Settings; the command only answers the Store
-  message; no updater network request is made or updater artifacts produced.
+  message, and the minimum version warning only opens the Store; no updater network request is made or updater artifacts produced.
 - Artifact is unsigned and placeholder identity is clearly marked; a real Partner Center
   identity build still produces an unsigned `.msix` for Store ingestion.

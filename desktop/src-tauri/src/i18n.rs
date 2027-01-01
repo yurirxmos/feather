@@ -99,6 +99,12 @@ const TRANSLATIONS: &[(&str, &str)] = &[
         "The model took more than 1 minute to respond. Try again or choose a faster model in Settings.",
         "O modelo levou mais de 1 minuto para responder. Tente novamente ou escolha um modelo mais rápido nas Configurações.",
     ),
+    ("The update is ready. It will be installed when you quit Feather.", "A atualização está pronta. Ela será instalada quando você encerrar o Feather."),
+    (
+        "This version of Feather is out of date. Update it to keep everything working.",
+        "Esta versão do Feather está desatualizada. Atualize para que tudo continue funcionando.",
+    ),
+    ("Update", "Atualizar"),
     ("The update could not be installed: {error}", "Não foi possível instalar a atualização: {error}"),
     ("You can close this window and return to Feather.", "Você pode fechar esta janela e voltar ao Feather."),
     ("You've sent a lot of feedback today. Try again tomorrow.", "Você já enviou muitos feedbacks hoje. Tente de novo amanhã."),

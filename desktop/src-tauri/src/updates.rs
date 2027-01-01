@@ -27,6 +27,11 @@ impl PendingUpdate {
         Ok(())
     }
 
+    /// Whether a verified installer is waiting for the user to quit.
+    pub fn is_ready(&self) -> bool {
+        self.0.lock().expect("update lock").is_some()
+    }
+
     /// Hands the verified installer, if there is one, to `install`. Never downloads.
     pub fn apply(&self, enabled: bool, session_ending: bool, install: impl FnOnce(Update, Vec<u8>) -> Result<()>) {
         if !enabled || session_ending {

@@ -25,6 +25,9 @@ another key. Never release while it fails.
 - Versions 1.0.18 and older install an update as soon as they open, and then restart.
 - Newer versions download the update while they run and install it when the user quits.
 
+`feather-api` can set a minimum version for Windows, and older apps that know the check then warn on
+launch. Set it only after that version, or a newer one, is published here and in the Microsoft Store.
+
 While the installer is unsigned, the release notes must say so, say that updates are verified with
 Feather's own key, and link to the installer for manual download. The workflow adds this notice;
 keep it when you replace the generic notes.

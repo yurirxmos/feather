@@ -7,11 +7,8 @@ use tauri::image::Image;
 use tauri::menu::{IconMenuItem, IconMenuItemBuilder, MenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_dialog::DialogExt;
-#[cfg(feature = "desktop")]
-use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-#[cfg(feature = "desktop")]
 use tauri_plugin_opener::OpenerExt;
 #[cfg(feature = "desktop")]
 use tauri_plugin_updater::UpdaterExt;
@@ -331,6 +328,75 @@ pub fn check_for_updates(app: AppHandle, interactive: bool) {
             _ => {}
         }
     });
+}
+
+/// Warns, once per launch and without blocking anything, when this version is below the minimum the
+/// server publishes. The dialog is native and its text is fixed: nothing from the response is shown.
+pub fn warn_below_minimum_version(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let base_url = app.state::<SettingsStore>().current().plus_base_url;
+        let installed = app.package_info().version.to_string();
+        let Some(link) = crate::minimum_version::manual_link(&base_url, crate::platform::name(), &installed).await else { return };
+        let app_for_update = app.clone();
+        app.dialog()
+            .message(t("This version of Feather is out of date. Update it to keep everything working."))
+            .kind(MessageDialogKind::Warning)
+            .title("Feather")
+            .buttons(MessageDialogButtons::OkCancelCustom(t("Update"), t("Later")))
+            .show(move |update| {
+                if !update {
+                    return;
+                }
+                tauri::async_runtime::spawn(async move {
+                    #[cfg(feature = "desktop")]
+                    if update_automatically(&app_for_update).await {
+                        return;
+                    }
+                    let _ = app_for_update.opener().open_url(link, None::<&str>);
+                });
+            });
+    });
+}
+
+/// Starts the signed automatic update the user asked for. `false` means there is none for this
+/// build, or it failed, so the user has to update by hand.
+#[cfg(feature = "desktop")]
+async fn update_automatically(app: &AppHandle) -> bool {
+    // See `check_for_updates`: a development build never updates itself.
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        let pending = app.state::<crate::updates::PendingUpdate>();
+        // The check on launch has usually downloaded the update already.
+        let ready = pending.is_ready()
+            || match available_update(app).await {
+                Some(update) => pending.download(update).await.is_ok(),
+                None => false,
+            };
+        if ready {
+            app.dialog().message(t("The update is ready. It will be installed when you quit Feather.")).title("Feather").show(|_| {});
+        }
+        ready
+    }
+    #[cfg(not(windows))]
+    {
+        let Some(update) = available_update(app).await else { return false };
+        if update.download_and_install(|_, _| {}, || {}).await.is_err() {
+            return false;
+        }
+        app.restart()
+    }
+}
+
+#[cfg(feature = "desktop")]
+async fn available_update(app: &AppHandle) -> Option<tauri_plugin_updater::Update> {
+    #[cfg(windows)]
+    if !crate::updates::ENABLED {
+        return None;
+    }
+    app.updater().ok()?.check().await.ok()?
 }
 
 #[cfg(test)]
