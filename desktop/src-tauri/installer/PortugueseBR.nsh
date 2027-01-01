@@ -1,0 +1,38 @@
+; Based on Tauri's PortugueseBR.nsh (tauri-cli 2.12.0), which this file replaces entirely. When the CLI is
+; updated, add any string it introduced. Tauri fills in {{product_name}} at run time.
+
+; Welcome and finish pages (see hooks.nsh)
+LangString welcomeTitle ${LANG_PORTUGUESEBR} "Boas-vindas ao ${PRODUCTNAME}"
+LangString welcomeText ${LANG_PORTUGUESEBR} "Escreva qualquer coisa, bem onde você está digitando.$\r$\n$\r$\nPressione um atalho em qualquer aplicativo, diga o que quer escrever, e o ${PRODUCTNAME} cria o texto a partir do que está na sua tela.$\r$\n$\r$\n$_CLICK"
+LangString finishTitle ${LANG_PORTUGUESEBR} "O ${PRODUCTNAME} foi instalado"
+LangString finishText ${LANG_PORTUGUESEBR} "Pressione seu atalho (Ctrl+Shift+Space por padrão) em qualquer aplicativo para começar a escrever. Você pode mudá-lo nas Configurações, pelo ícone do ${PRODUCTNAME} perto do relógio."
+LangString finishRun ${LANG_PORTUGUESEBR} "&Abrir o ${PRODUCTNAME}"
+
+; Tauri's messages
+LangString addOrReinstall ${LANG_PORTUGUESEBR} "Adicionar/Reinstalar componentes"
+LangString alreadyInstalled ${LANG_PORTUGUESEBR} "Já instalado"
+LangString alreadyInstalledLong ${LANG_PORTUGUESEBR} "O ${PRODUCTNAME} ${VERSION} já está instalado. Selecione a operação que deseja realizar e clique em Próximo para continuar."
+LangString appRunning ${LANG_PORTUGUESEBR} "O {{product_name}} está aberto. Feche-o e tente novamente."
+LangString appRunningOkKill ${LANG_PORTUGUESEBR} "O {{product_name}} está aberto.$\nClique em OK para fechá-lo e continuar."
+LangString chooseMaintenanceOption ${LANG_PORTUGUESEBR} "Escolha a opção de manutenção."
+LangString choowHowToInstall ${LANG_PORTUGUESEBR} "Escolha como deseja instalar o ${PRODUCTNAME}."
+LangString createDesktop ${LANG_PORTUGUESEBR} "Criar atalho na área de trabalho"
+LangString dontUninstall ${LANG_PORTUGUESEBR} "Não desinstalar"
+LangString dontUninstallDowngrade ${LANG_PORTUGUESEBR} "Não desinstalar (este instalador não permite instalar uma versão anterior sem desinstalar a atual)"
+LangString failedToKillApp ${LANG_PORTUGUESEBR} "Não foi possível fechar o {{product_name}}. Feche-o e tente novamente."
+LangString installingWebview2 ${LANG_PORTUGUESEBR} "Instalando o WebView2..."
+LangString newerVersionInstalled ${LANG_PORTUGUESEBR} "Uma versão mais recente do ${PRODUCTNAME} já está instalada. Não é recomendado instalar uma versão anterior. Se você realmente quiser instalá-la, é melhor desinstalar a versão atual primeiro. Selecione a operação que deseja realizar e clique em Próximo para continuar."
+LangString older ${LANG_PORTUGUESEBR} "mais antiga"
+LangString olderOrUnknownVersionInstalled ${LANG_PORTUGUESEBR} "Uma versão $R4 do ${PRODUCTNAME} está instalada no seu sistema. É recomendado desinstalar a versão atual antes de prosseguir com a instalação. Selecione a operação que deseja realizar e clique em Próximo para continuar."
+LangString silentDowngrades ${LANG_PORTUGUESEBR} "Este instalador não permite instalar uma versão anterior no modo silencioso. Use a interface gráfica.$\n"
+LangString unableToUninstall ${LANG_PORTUGUESEBR} "Não foi possível desinstalar o ${PRODUCTNAME}."
+LangString uninstallApp ${LANG_PORTUGUESEBR} "Desinstalar o ${PRODUCTNAME}"
+LangString uninstallBeforeInstalling ${LANG_PORTUGUESEBR} "Desinstalar antes de instalar"
+LangString unknown ${LANG_PORTUGUESEBR} "desconhecida"
+LangString webview2AbortError ${LANG_PORTUGUESEBR} "Não foi possível instalar o WebView2. O aplicativo não funciona sem ele. Tente abrir o instalador novamente."
+LangString webview2DownloadError ${LANG_PORTUGUESEBR} "Erro: falha ao baixar o WebView2 - $0"
+LangString webview2DownloadSuccess ${LANG_PORTUGUESEBR} "Bootstrapper do WebView2 baixado com sucesso"
+LangString webview2Downloading ${LANG_PORTUGUESEBR} "Baixando o bootstrapper do WebView2..."
+LangString webview2InstallError ${LANG_PORTUGUESEBR} "Erro: a instalação do WebView2 falhou com o código $1"
+LangString webview2InstallSuccess ${LANG_PORTUGUESEBR} "WebView2 instalado com sucesso"
+LangString deleteAppData ${LANG_PORTUGUESEBR} "Excluir configurações e conversas recentes"

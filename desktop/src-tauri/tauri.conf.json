@@ -50,11 +50,19 @@
     "category": "Productivity",
     "shortDescription": "Write anything, right where you are typing.",
     "publisher": "Feather contributors",
+    "copyright": "Copyright (c) 2026 Yuri Ramos",
     "license": "MIT",
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "PortugueseBR"]
+        "languages": ["English", "PortugueseBR"],
+        "customLanguageFiles": {
+          "English": "installer/English.nsh",
+          "PortugueseBR": "installer/PortugueseBR.nsh"
+        },
+        "installerHooks": "installer/hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       }
     }
   },
