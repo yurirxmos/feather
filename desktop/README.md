@@ -93,8 +93,8 @@ publishes them, with the `latest-desktop.json` update feed, in the same release 
 secret and verified with the public key in `src-tauri/tauri.conf.json`; the AppImage updates itself
 the same way.
 
-The Windows installer is not code-signed yet, so SmartScreen warns on first install. Until it is,
-the update feed leaves Windows out and the app keeps Windows updates off (`ENABLED` in
-`src-tauri/src/updates.rs`): new versions have to be downloaded, and "Check for Updates…" says so.
-Once on, Feather downloads an update and verifies its signature while it runs, and installs it only
-when the user quits. It never restarts the app, and Windows shutdown or sign-out installs nothing.
+The Windows installer is not Authenticode-signed, so SmartScreen warns on first install. Updates do
+not depend on that signature: the app verifies each one with its built-in public key. The installer
+can also be downloaded by hand from https://feather.rxmos.dev/download.
+On Windows, Feather downloads an update and verifies its signature while it runs, and installs it
+only when the user quits. It never restarts the app, and Windows shutdown or sign-out installs nothing.

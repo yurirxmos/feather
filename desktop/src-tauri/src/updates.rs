@@ -7,9 +7,10 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Result, Update};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
 
-/// Off until the Windows installer has a valid code signature and `latest-desktop.json` lists Windows
-/// again. While off, Windows never contacts the feed, downloads an update, or installs one.
-pub const ENABLED: bool = false;
+/// The Windows installer has no Authenticode signature. The owner accepted that, so the minisign
+/// signature, checked with the public key in `tauri.conf.json`, is the only proof that an update is
+/// genuine. Set to `false`, Windows never contacts the feed, downloads an update, or installs one.
+pub const ENABLED: bool = true;
 
 /// The installer waiting for the user to quit. It is kept in memory, so nothing on disk can be
 /// replaced between the signature check and the installation.

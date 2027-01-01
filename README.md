@@ -174,7 +174,8 @@ asks before installing, and the permissions carry over. You can also choose
 ### Code signing policy
 
 Free code signing for the Windows installer is provided by [SignPath.io](https://signpath.io),
-with a certificate from the [SignPath Foundation](https://signpath.org).
+with a certificate from the [SignPath Foundation](https://signpath.org). It is not active yet:
+current Windows installers are not Authenticode-signed, and updates are verified with Feather's own key.
 
 - **Authors, reviewers, and approvers:** [Yuri Ramos](https://github.com/yurirxmos) is the only
   maintainer and holds all three roles. Every release is built by the public
