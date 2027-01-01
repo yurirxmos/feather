@@ -61,6 +61,8 @@
           "PortugueseBR": "installer/PortugueseBR.nsh"
         },
         "installerHooks": "installer/hooks.nsh",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }

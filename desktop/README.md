@@ -93,10 +93,9 @@ publishes them, with the `latest-desktop.json` update feed, in the same release 
 secret and verified with the public key in `src-tauri/tauri.conf.json`; the AppImage updates itself
 the same way.
 
-The installer's texts (en-us and pt-BR) and page setup live in `src-tauri/installer/`. It has no
-header or sidebar artwork yet, so NSIS shows its default images. To add them, put a 150x57
-`header.bmp` and a 164x314 `sidebar.bmp` (24-bit BMP) in that folder and set `headerImage` and
-`sidebarImage` under `bundle.windows.nsis` in `src-tauri/tauri.conf.json`.
+The installer's texts (en-us and pt-BR), page setup, and artwork live in `src-tauri/installer/`.
+`header.bmp` (150x57) and `sidebar.bmp` (164x314) must stay 24-bit BMP; they are made from
+`Assets/feather-logo.png` and `Assets/feather-no-bg.png`.
 
 The Windows installer is not code-signed yet, so SmartScreen warns on first install. Until it is,
 the update feed leaves Windows out and the app keeps Windows updates off (`ENABLED` in
