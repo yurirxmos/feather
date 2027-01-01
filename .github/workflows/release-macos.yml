@@ -234,7 +234,9 @@ jobs:
       - name: Build app
         env:
           # Signs the updater artifacts; installed apps verify them with the public key in
-          # tauri.conf.json. Never replace this key, or installed apps reject every update.
+          # tauri.conf.json. Never replace this key, or installed apps reject every update. It is
+          # the only trust point for Windows updates, so it belongs only in the `release`
+          # environment, which only the owner manages. Rotation and revocation: .github/RELEASING.md.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
@@ -261,7 +263,7 @@ jobs:
 
       # Code signing by SignPath Foundation. Skipped until the SIGNPATH_API_TOKEN secret and the
       # SIGNPATH_ORGANIZATION_ID variable exist, so releases keep working unsigned before that. The
-      # signature check below then keeps the unsigned installer out of the update feed.
+      # release notes then say that the installer is unsigned.
       - name: Upload the unsigned installer
         id: unsigned
         if: steps.signpath.outputs.enabled == 'true'
@@ -296,9 +298,10 @@ jobs:
           npx tauri signer sign "$out/Feather-${RELEASE_TAG#v}-windows-x64-setup.exe"
           ls -l "$out"
 
-      # Installed Windows apps install whatever the feed offers without asking, so only a code-signed
-      # installer may be offered. This fails closed: anything but a valid signature from the expected
-      # publisher leaves the output empty, and the publish job then omits Windows from the feed.
+      # Updates do not depend on this signature: installed apps verify the minisign signature with the
+      # public key in tauri.conf.json. Anything but a valid signature from the expected publisher
+      # leaves the output empty, and the publish job then says in the release notes that the
+      # installer is unsigned.
       - name: Check the installer's code signature
         id: gate
         shell: pwsh
@@ -318,7 +321,7 @@ jobs:
             "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
             Write-Output "Valid code signature from $signer."
           } else {
-            Write-Output "::warning::Windows installer signature is $($signature.Status) (signer: '$signer'). This release will not update installed Windows apps."
+            Write-Output "::warning::Windows installer signature is $($signature.Status) (signer: '$signer'). Installed Windows apps verify only the minisign signature of this release."
           }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -460,23 +463,18 @@ jobs:
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           windows="Feather-$version-windows-x64-setup.exe"
           linux="Feather-$version-linux-x86_64.AppImage"
-          # Windows is offered only when this exact file passed the code signature check.
-          offer_windows=false
           actual="$(shasum -a 256 "release-assets/$windows" | cut -d ' ' -f 1)"
-          if [ -n "$SIGNED_SHA256" ]; then
-            if [ "$SIGNED_SHA256" != "$actual" ]; then
-              echo "The Windows installer is not the file whose signature was checked." >&2
-              exit 1
-            fi
-            offer_windows=true
-          else
-            echo "::warning::The Windows installer has no valid code signature, so the update feed leaves Windows out."
+          if [ -n "$SIGNED_SHA256" ] && [ "$SIGNED_SHA256" != "$actual" ]; then
+            echo "The Windows installer is not the file whose signature was checked." >&2
+            exit 1
           fi
+          # Installed apps reject an update without its minisign signature, so never publish one.
+          test -s "release-assets/$windows.sig"
+          test -s "release-assets/$linux.sig"
           jq -n \
             --arg version "$version" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" \
-            --argjson offerWindows "$offer_windows" \
             --arg windowsSignature "$(cat "release-assets/$windows.sig")" \
             --arg windowsUrl "$base/$windows" \
             --arg linuxSignature "$(cat "release-assets/$linux.sig")" \
@@ -485,13 +483,11 @@ jobs:
               version: $version,
               notes: $notes,
               pub_date: $date,
-              platforms: (
-                { "linux-x86_64": { signature: $linuxSignature, url: $linuxUrl } }
-                + if $offerWindows
-                  then { "windows-x86_64": { signature: $windowsSignature, url: $windowsUrl } }
-                  else {}
-                  end
-              )
+              platforms: {
+                "linux-x86_64": { signature: $linuxSignature, url: $linuxUrl },
+                "windows-x86_64": { signature: $windowsSignature, url: $windowsUrl },
+                "windows-x86_64-nsis": { signature: $windowsSignature, url: $windowsUrl }
+              }
             }' > release-assets/latest-desktop.json
           cat release-assets/latest-desktop.json
 
@@ -499,6 +495,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+          SIGNED_SHA256: ${{ needs.build-windows.outputs.signed-sha256 }}
         run: |
           tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$RELEASE_TAG" --jq .sha)"
           if [ "$tag_sha" != "$RELEASE_SHA" ]; then
@@ -510,6 +507,10 @@ jobs:
           # A full release (not a prerelease) is what /releases/latest resolves to: both the
           # website's download link and the update feeds installed apps read.
           version="${RELEASE_TAG#v}"
+          notes="Download Feather-$version-arm64.dmg for Apple silicon or Feather-$version-x86_64.dmg for Intel, then drag Feather into Applications. Later versions install from Feather itself."
+          if [ -z "$SIGNED_SHA256" ]; then
+            notes+=$'\n\n'"**Windows:** the installer is not Authenticode-signed, so Windows may warn when you open it. Automatic updates are verified with Feather's own signing key before they are installed. You can also [download the installer](https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/Feather-$version-windows-x64-setup.exe) and run it yourself."
+          fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             "release-assets/Feather-$version-arm64.dmg" \
             "release-assets/Feather-$version-x86_64.dmg" \
@@ -519,5 +520,5 @@ jobs:
             "release-assets/Feather-$version-linux-x86_64.AppImage" \
             release-assets/latest-desktop.json \
             --title "Feather $version" \
-            --notes "Download Feather-$version-arm64.dmg for Apple silicon or Feather-$version-x86_64.dmg for Intel, then drag Feather into Applications. Later versions install from Feather itself." \
+            --notes "$notes" \
             --generate-notes

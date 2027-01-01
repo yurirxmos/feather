@@ -13,15 +13,35 @@ workflow stops if the release already exists. If a release is bad, publish a new
 
 ## Windows updates
 
-Windows updates are off in the app (`ENABLED` in `desktop/src-tauri/src/updates.rs`) until the
-installer is code-signed. Turn them on only after that. Apps built with updates off never update
-themselves, so their users have to download the first version that has them on.
+Windows updates are on (`ENABLED` in `desktop/src-tauri/src/updates.rs`), and every release lists
+Windows in `latest-desktop.json`. The installer is **not Authenticode-signed**. The owner accepted
+that risk: the only proof that an update is genuine is its minisign signature, which the app checks
+with the public key in `desktop/src-tauri/tauri.conf.json` before it keeps the file. The test
+`update_that_fails_verification_is_never_installed` covers tampered files and files signed with
+another key. Never release while it fails.
 
-Once on, Windows apps download what `latest-desktop.json` offers without asking, and install it when
-the user quits. Apps from before this change install it as soon as they open. The workflow checks
-the installer's Authenticode signature and lists Windows in that file only when the signature is
-valid and comes from SignPath Foundation. Otherwise the installer is still published for manual
-download, but installed Windows apps do not get the release.
+- Versions 1.0.19 and 1.0.20 were built with updates off and never update themselves. Their users
+  have to download a newer version by hand.
+- Versions 1.0.18 and older install an update as soon as they open, and then restart.
+- Newer versions download the update while they run and install it when the user quits.
+
+While the installer is unsigned, the release notes must say so, say that updates are verified with
+Feather's own key, and link to the installer for manual download. The workflow adds this notice;
+keep it when you replace the generic notes.
+
+### Update signing key
+
+The private key (`TAURI_SIGNING_PRIVATE_KEY`) signs Windows and Linux updates. Anyone who has it and
+can publish a release can run code on users' computers, so keep it only in the `release` environment
+and the owner's offline backup, and give nobody but the owner access. The public key is not secret
+and has to be built into the app.
+
+- **Rotation:** installed apps trust one key. Publish a version that is signed with the old key and
+  has the new public key in `tauri.conf.json`, then sign later versions with the new key. Apps that
+  skip that version reject later updates and need a manual download.
+- **Revocation:** there is no remote revocation. If the key leaks, delete the secret and stop
+  releasing. Then publish a version with a new key pair and ask users to download it by hand:
+  installed apps still trust the leaked key, and reject updates signed with the new one.
 
 ## GitHub settings
 

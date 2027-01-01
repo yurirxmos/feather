@@ -53,7 +53,8 @@ platform. When a change cannot be mirrored, say so and explain why.
   (`RELEASE_CERTIFICATE_*`); moving to Developer ID reset those grants once.
 - `desktop/` is the Windows and Linux app (Tauri); see `desktop/AGENTS.md`. The release
   workflow publishes its installers and `latest-desktop.json` together with the macOS assets. The
-  feed offers the Windows installer only when its code signature is valid. Never weaken that check.
+  Windows installer is not Authenticode-signed, so the updater's minisign signature is the only
+  check on Windows updates. Never weaken it, and keep the unsigned notice in the release notes.
 - Only `FeatherCore` has unit tests. AppKit, Accessibility, and ScreenCaptureKit changes must be
   verified manually by running the bundled app.
 - `swift build` prints known Swift 6 `Sendable` warnings (e.g. `NSEvent` in `PromptController`); the
